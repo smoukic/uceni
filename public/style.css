@@ -209,6 +209,11 @@ input { min-width: 0; width: 100%; min-height: 48px; padding: .58rem .8rem; bord
 .theme-night { --bg: #10152a; --surface: #19233d; --line: #354872; --violet: #bed4ff; }
 .profile-identity { display: flex; align-items: center; gap: .8rem; margin-top: .85rem; }
 .profile-avatar { width: 3.75rem; height: 3.75rem; }
+:is(.reward-preview, .profile-avatar)[class*="portrait-"] { background-image: url("avatars/exclusive-portraits.png"); background-repeat: no-repeat; background-size: 200% 200%; }
+.portrait-fox { background-position: left top; }
+.portrait-owl { background-position: right top; }
+.portrait-dragon { background-position: left bottom; }
+.portrait-astronaut { background-position: right bottom; }
 .badge-list { display: flex; flex-wrap: wrap; gap: .45rem; }
 .badge-list li { padding: .35rem .65rem; border: 1px solid #8672bb; border-radius: 1rem; color: var(--violet); }
 .muted { color: var(--muted); }

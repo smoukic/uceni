@@ -3,6 +3,10 @@ return [
     'xpPerCoin' => 10,
     'titles' => [0 => 'Průzkumník', 3 => 'Objevitel', 6 => 'Znalec', 10 => 'Mistr výprav', 18 => 'Mentor'],
     'cosmetics' => [
+        'lantern-fox' => ['avatar', 'Liška s lucernou', 'portrait-fox', 18],
+        'starlight-owl' => ['avatar', 'Hvězdná sova', 'portrait-owl', 25],
+        'crystal-dragon' => ['avatar', 'Křišťálový drak', 'portrait-dragon', 35],
+        'orbit-explorer' => ['avatar', 'Průzkumník vesmíru', 'portrait-astronaut', 45],
         'fox' => ['avatar', 'Liška', '🦊', 12],
         'owl' => ['avatar', 'Sova', '🦉', 18],
         'dragon' => ['avatar', 'Drak', '🐲', 35],

@@ -17,7 +17,8 @@
     <h2>Můj postup napříč předměty</h2>
     <?php $summary = $profile['summary']; ?>
     <div class="profile-identity">
-        <span class="profile-avatar <?= isset($style['frame']) ? e('frame-' . $style['frame']) : '' ?>" aria-hidden="true"><?= e($style['avatar'] ?? '🧭') ?></span>
+        <?php $avatar = $style['avatar'] ?? '🧭'; $portrait = str_starts_with($avatar, 'portrait-'); ?>
+        <span class="profile-avatar <?= isset($style['frame']) ? e('frame-' . $style['frame']) : '' ?> <?= $portrait ? e($avatar) : '' ?>" aria-hidden="true"><?= $portrait ? '' : e($avatar) ?></span>
         <div><strong><?= e($player['handle']) ?></strong><?php if (isset($style['pin'])): ?> <span aria-label="Ozdoba profilu"><?= e($style['pin']) ?></span><?php endif ?><p><?= e($style['title'] ?? $summary['title']) ?></p></div>
     </div>
     <?php require __DIR__ . '/learning-stats.php'; ?>

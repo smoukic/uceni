@@ -10,10 +10,11 @@
     <ul class="reward-grid">
         <?php foreach ($cosmetics as $id => [$category, $title, $value, $cost, $available]): ?>
             <?php $purchased = in_array($id, $owned, true); $active = ($equipped[$category] ?? null) === $id; ?>
+            <?php $portrait = $category === 'avatar' && str_starts_with($value, 'portrait-'); ?>
             <?php if (!$purchased && !$available) { continue; } ?>
             <li>
-                <span class="reward-preview <?= $category === 'frame' ? e('frame-' . $value) : ($category === 'theme' ? e('swatch-' . $value) : '') ?>" aria-hidden="true"><?= in_array($category, ['avatar', 'pin'], true) ? e($value) : '✦' ?></span>
-                <small><?= e($categories[$category]) ?></small>
+                <span class="reward-preview <?= $portrait ? e($value) : ($category === 'frame' ? e('frame-' . $value) : ($category === 'theme' ? e('swatch-' . $value) : '')) ?>" aria-hidden="true"><?= $portrait ? '' : (in_array($category, ['avatar', 'pin'], true) ? e($value) : '✦') ?></span>
+                <small><?= $portrait ? 'Exkluzivní portrét' : e($categories[$category]) ?></small>
                 <h3><?= e($title) ?></h3>
                 <p><?= $active ? 'Používáš' : ($purchased ? 'Zakoupeno' : e($cost) . ' mincí') ?></p>
                 <form method="post">
