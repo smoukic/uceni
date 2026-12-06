@@ -57,6 +57,13 @@ final class Curriculum
                 $course['missions'][$missionId] = $mission;
             }
         }
+        $guidedFile = $folder . '/guided.php';
+        foreach (is_file($guidedFile) ? require $guidedFile : [] as $missionId => $guided) {
+            $course['missions'][$missionId]['guided'] = $guided;
+            foreach ($guided['items'] as $itemId => $item) {
+                $course['items']['guided:' . $itemId] = $item;
+            }
+        }
         return $course;
     }
 
@@ -126,6 +133,13 @@ final class Curriculum
 
     public static function writingHint(array $item, mixed $answer): string
     {
+        if (is_string($answer) && strlen($answer) <= 400 && isset($item['errors'])) {
+            foreach ($item['errors'] as $mistake => $explanation) {
+                if (self::normalize($mistake) === self::normalize($answer)) {
+                    return $explanation;
+                }
+            }
+        }
         if (!is_string($answer) || strlen($answer) > 400 || !in_array($item['type'], ['spelling', 'dictation'], true)) {
             return '';
         }

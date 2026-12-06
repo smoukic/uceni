@@ -3,6 +3,25 @@
     <p class="tag"><?= e($course['subject']) ?> · <?= e($course['title']) ?></p>
     <h1><?= e($mission['title']) ?></h1>
     <p><?= e($mission['intro']) ?></p>
+    <?php if (isset($mission['guided'])): ?>
+        <?php $guided = $mission['guided']; ?>
+        <div class="study">
+            <h2><?= e($guided['title']) ?></h2>
+            <p><?= e($guided['goal']) ?></p>
+            <?php if (isset($guided['scene'])): ?>
+                <p><?= e($guided['scene']) ?></p>
+                <ul class="stack">
+                    <?php foreach ($guided['examples'] as [$sentence, $explanation]): ?>
+                        <li><strong lang="en"><?= e($sentence) ?></strong><br><?= e($explanation) ?></li>
+                    <?php endforeach ?>
+                </ul>
+            <?php endif ?>
+            <form method="post" action="<?= e($missionUrl) ?>">
+                <?php csrf() ?>
+                <button class="btn primary" name="action" value="guided"><?= isset($guided['scene']) ? 'Zkusit si to' : 'Připomenout si dovednost' ?></button>
+            </form>
+        </div>
+    <?php endif ?>
     <ol class="missions lesson-list">
         <?php foreach ($mission['lessons'] as $id => $lesson): ?>
             <?php $score = $results['lesson:' . $id] ?? null; ?>

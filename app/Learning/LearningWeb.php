@@ -144,6 +144,17 @@ final class LearningWeb
         }
         $missionUrl = $base . '/' . $key;
         if (!isset($parts[1])) {
+            if ($method === 'POST' && $this->field('action') === 'guided') {
+                $guided = $mission['guided'] ?? null;
+                if (!$guided) {
+                    return $this->missing();
+                }
+                if (!$playerId) {
+                    $this->signIn($missionUrl);
+                }
+                $steps = array_map(static fn (string $step): string => 'guided:' . $step, $guided['steps']);
+                $this->start($course, $steps, "practice:guided:$key", $guided['title'], $missionUrl, $playerId);
+            }
             $required = array_filter($mission['lessons'], static fn(array $lesson): bool => $lesson['category'] !== 'Rozšíření');
             $reset = $playerId ? $this->store->missionResetPreview($playerId, $course, $key) : null;
             if ($method === 'POST' && $this->field('action') === 'reset') {
@@ -274,11 +285,21 @@ final class LearningWeb
                     $run['firstAnswers'] = ($run['firstAnswers'] ?? 0) + 1;
                 }
                 $correct = Curriculum::check($item, $answer);
-                $this->store->reviewAnswer($player, $id, $itemId, $correct, $review);
-                if ($run['position'] < $run['total'] && $correct) {
+                $guided = str_starts_with($run['task'], 'practice:guided:');
+                if (!$guided) {
+                    $this->store->reviewAnswer($player, $id, $itemId, $correct, $review);
+                }
+                if (!$guided && $run['position'] < $run['total'] && $correct) {
                     $run['correct']++;
                 }
-                if (!$correct && ($practice || $review) && !isset($run['missed'][$itemId])) {
+                if ($guided) {
+                    if ($correct && !empty($item['transfer'])) {
+                        $run['transferPassed'] = true;
+                    }
+                    if (!$correct && !empty($item['retry'])) {
+                        array_splice($run['items'], $run['position'] + 1, 0, ['guided:' . $item['retry']]);
+                    }
+                } elseif (!$correct && ($practice || $review) && !isset($run['missed'][$itemId])) {
                     $run['missed'][$itemId] = true;
                     $run['items'][] = $itemId;
                 }
@@ -311,7 +332,9 @@ final class LearningWeb
     private function saveStudy(int $player, array $course, array $run, bool $completed): void
     {
         if (!empty($run['answered'])) {
-            $score = (int) floor($run['correct'] * 100 / max(1, $run['firstAnswers']));
+            $score = str_starts_with($run['task'], 'practice:guided:')
+                ? (!empty($run['transferPassed']) ? 100 : 0)
+                : (int) floor($run['correct'] * 100 / max(1, $run['firstAnswers']));
             $this->store->study($run['attempt'], $player, $course['id'], $run['task'], $run['seconds'], $score, $run['answered'], $completed);
         }
     }
@@ -636,6 +659,9 @@ final class LearningWeb
                 $labels[$key]['exam'] = 'Závěrečný test ročníku';
                 foreach ($course['missions'] as $mission) {
                     $labels[$key]['mission:' . $mission['id']] = $mission['title'];
+                    if (isset($mission['guided'])) {
+                        $labels[$key]['practice:guided:' . $mission['id']] = $mission['guided']['title'];
+                    }
                     foreach ($mission['lessons'] as $lesson) {
                         $labels[$key]['lesson:' . $lesson['id']] = $lesson['name'];
                         $labels[$key]['practice:' . $lesson['id']] = $lesson['name'] . ' · Procvičování';

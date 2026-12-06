@@ -5,24 +5,31 @@ $types = [
     'math' => 'Počítání', 'spelling' => 'Pravopis',
 ];
 $practice = str_starts_with($run['task'], 'practice') || $run['task'] === 'review';
+$guided = str_starts_with($run['task'], 'practice:guided:');
 ?>
 <section class="panel learning-panel narrow exercise">
     <a class="back" href="<?= e($run['back']) ?>">Zpět na lekci, misi nebo test</a>
     <h1><?= e($run['heading']) ?></h1>
     <?php if ($run['finished']): ?>
-        <h2><?= $practice ? 'Procvičování dokončeno' : ($passed ? 'Zvládnuto!' : 'Ještě jeden pokus?') ?></h2>
-        <p>Na první pokus: <strong><?= $run['correct'] ?> z <?= $run['total'] ?> · <?= e($run['score']) ?> %</strong></p>
+        <?php if ($guided): ?>
+            <?php $transferPassed = !empty($run['transferPassed']); ?>
+            <h2><?= $transferPassed ? 'Zvládnuto samostatně!' : 'Ještě chvíli procvičuj' ?></h2>
+            <p><?= $transferPassed ? 'Použil/a jsi angličtinu v nové situaci bez nápovědy.' : 'Vrať se k ukázce a zkus si situaci popsat ještě jednou.' ?></p>
+        <?php else: ?>
+            <h2><?= $practice ? 'Procvičování dokončeno' : ($passed ? 'Zvládnuto!' : 'Ještě jeden pokus?') ?></h2>
+            <p>Na první pokus: <strong><?= $run['correct'] ?> z <?= $run['total'] ?> · <?= e($run['score']) ?> %</strong></p>
+        <?php endif ?>
         <?php if (!empty($run['xp'])): ?><p class="game-success">Získáváš <strong>+<?= e($run['xp']) ?> XP</strong>.</p><?php endif ?>
         <?php if (!$practice && !$passed): ?>
             <p>K odemčení postupu potřebuješ alespoň 80 %. Zkus si nejdřív projít otázky, ve kterých jsi chyboval/a.</p>
         <?php endif ?>
         <div class="learning-actions">
             <a class="btn primary" href="<?= e($run['back']) ?>">Pokračovat</a>
-            <a class="btn secondary" href="<?= e($course['url'] . '/opakovani') ?>">Opakování chyb</a>
+            <?php if (!$guided): ?><a class="btn secondary" href="<?= e($course['url'] . '/opakovani') ?>">Opakování chyb</a><?php endif ?>
         </div>
     <?php else: ?>
-        <p class="tag"><?= e($types[$item['type']]) ?> · <?= $run['position'] + 1 ?> z <?= count($run['items']) ?></p>
-        <progress value="<?= $run['position'] ?>" max="<?= count($run['items']) ?>" aria-label="Průběh cvičení"></progress>
+        <p class="tag"><?= e($guided ? $item['stage'] : $types[$item['type']]) ?><?php if (!$guided): ?> · <?= $run['position'] + 1 ?> z <?= count($run['items']) ?><?php endif ?></p>
+        <?php if (!$guided): ?><progress value="<?= $run['position'] ?>" max="<?= count($run['items']) ?>" aria-label="Průběh cvičení"></progress><?php endif ?>
         <?php if ($item['type'] === 'read'): ?><blockquote lang="<?= e($course['language']) ?>"><?= e($item['context']) ?></blockquote><?php endif ?>
         <?php if (in_array($item['type'], ['listen', 'dictation'], true)): ?>
             <audio controls preload="metadata">
@@ -45,14 +52,17 @@ $practice = str_starts_with($run['task'], 'practice') || $run['task'] === 'revie
                             <?= e(((array) $item['answer'])[0]) ?>
                         <?php endif ?>
                     </p>
-                    <p>Tahle otázka se objeví v opakování.</p>
+                    <?php if (!$guided): ?><p>Tahle otázka se objeví v opakování.</p><?php endif ?>
                 <?php endif ?>
             </div>
             <form method="post" action="<?= e($path) ?>">
                 <?php csrf() ?><input type="hidden" name="token" value="<?= e($run['token']) ?>">
-                <button class="btn primary" name="action" value="next">Pokračovat</button>
+                <button class="btn primary" name="action" value="next"><?= $guided && !$run['feedback'] && !empty($item['retry']) ? 'Zkusit nový příklad' : 'Pokračovat' ?></button>
             </form>
         <?php else: ?>
+            <?php if ($guided && isset($item['hint'])): ?>
+                <details class="study"><summary>Nápověda</summary><p><?= e($item['hint']) ?></p></details>
+            <?php endif ?>
             <form class="stack" method="post" action="<?= e($path) ?>" <?= $item['type'] === 'order' ? 'data-sentence' : '' ?>>
                 <?php csrf() ?><input type="hidden" name="token" value="<?= e($run['token']) ?>">
                 <?php if ($item['type'] === 'order'): ?>
