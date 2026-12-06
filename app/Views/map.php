@@ -11,7 +11,7 @@
     </div>
 </section>
 <section class="stats" aria-label="Tvůj postup">
-    <div><span class="stat-icon gold" aria-hidden="true">ϟ</span><div><strong><?= e(array_sum($progress)) ?> XP</strong><small>Celkové skóre</small></div></div>
+    <div><span class="stat-icon gold" aria-hidden="true">ϟ</span><div><strong><?= e($challengeXp) ?> XP</strong><small>Celkové skóre</small></div></div>
     <div><span class="stat-icon green" aria-hidden="true">✓</span><div><strong><?= count($progress) ?> / <?= count($packs) ?></strong><small>Splněné mise</small></div></div>
     <div><span class="stat-icon blue" aria-hidden="true">✦</span><div><strong><?= $current ? 'Po ' . e($current['letter']) : 'Hotovo!' ?></strong><small><?= $current ? 'Další výzva' : 'Mapa prozkoumána' ?></small></div></div>
 </section>

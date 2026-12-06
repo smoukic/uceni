@@ -92,7 +92,7 @@ $titles = [
             <?php endforeach ?>
         </form>
     <?php elseif ($phase === 'ready'): ?>
-        <p>Všechny bloky máš zvládnuté. Napiš všech <?= count($words) ?> slov <?= $wordsMode ? 'v libovolném pořadí' : 'od začátku v přesném pořadí' ?>. Bezchybný výsledek má hodnotu <?= Round::REWARD ?> XP.</p>
+        <p>Všechny bloky máš zvládnuté. Napiš všech <?= count($words) ?> slov <?= $wordsMode ? 'v libovolném pořadí' : 'od začátku v přesném pořadí' ?>. Za první bezchybné splnění získáš <?= Round::REWARD ?> XP.</p>
     <?php elseif ($phase === 'retry'): ?>
         <?php if ($wordsMode): ?>
             <p>Chyběla ti tato slova. Zkus si je zapamatovat a pak zopakuj celou sadu.</p>
@@ -108,7 +108,7 @@ $titles = [
             </ol>
         <?php endif ?>
     <?php elseif ($phase === 'won'): ?>
-        <p>Napsal jsi všech <?= count($words) ?> správných slov<?= $wordsMode ? '' : ' ve správném pořadí' ?>. Za tuhle misi máš <strong><?= Round::REWARD ?> XP</strong>.</p>
+        <p>Napsal jsi všech <?= count($words) ?> správných slov<?= $wordsMode ? '' : ' ve správném pořadí' ?>. Mise splněna.</p>
         <?php if (isset($packs[$level + 1])): ?>
             <a class="btn primary" href="<?= e($url('/mise/' . ($level + 1))) ?>">Další mise</a>
         <?php else: ?>

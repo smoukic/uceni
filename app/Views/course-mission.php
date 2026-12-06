@@ -29,7 +29,7 @@
 <section class="panel learning-panel">
     <details>
         <summary>Začít tuto misi znovu</summary>
-        <p>Ztratíš <strong><?= e($reset['xp']) ?> XP</strong> za vybrané učivo<?= $reset['exam'] ? ' a související závěrečný test' : '' ?>. Dosavadní pokusy zůstanou v historii. Při novém zvládnutí se XP vrátí. Zůstatek mincí se restartem nemění.</p>
+        <p>Vynuluje se postup v misi<?= $reset['exam'] ? ' a výsledek souvisejícího závěrečného testu' : '' ?>. Pokusy zůstanou v historii. Už získané XP a mince ti zůstanou a za stejný výkon se nepřičtou podruhé.</p>
         <form method="post" class="stack" action="<?= e($missionUrl) ?>">
             <?php csrf() ?>
             <input type="hidden" name="xp" value="<?= e($reset['key']) ?>">

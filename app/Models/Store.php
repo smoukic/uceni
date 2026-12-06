@@ -112,6 +112,13 @@ final class Store
         $this->learning->awardCzech($player, $level, $xp, $wordsMode);
     }
 
+    public function challengeXp(int $player, bool $wordsMode): int
+    {
+        $sources = $wordsMode ? 'cestina:words:*' : 'cestina:order:*';
+        return (int) $this->query('SELECT COALESCE(SUM(xp), 0) FROM achievement_events WHERE player = ? AND source GLOB ?',
+            [$player, $sources])->fetchColumn();
+    }
+
     public function school(int $player, string $school): void
     {
         $this->query('UPDATE players SET school = ? WHERE id = ?', [$school, $player]);
@@ -144,9 +151,9 @@ final class Store
 
     public function rankings(string $code, bool $wordsMode = false): array
     {
-        $table = $wordsMode ? 'word_medals' : 'medals';
+        $sources = $wordsMode ? 'cestina:words:*' : 'cestina:order:*';
         return $this->query("SELECT handle, COALESCE(SUM(xp), 0) AS score
-            FROM players LEFT JOIN $table ON player = players.id
-            WHERE team = ? GROUP BY players.id ORDER BY score DESC, handle LIMIT 50", [$code])->fetchAll(PDO::FETCH_ASSOC);
+            FROM players LEFT JOIN achievement_events ON player = players.id AND source GLOB ?
+            WHERE team = ? GROUP BY players.id ORDER BY score DESC, handle LIMIT 50", [$sources, $code])->fetchAll(PDO::FETCH_ASSOC);
     }
 }

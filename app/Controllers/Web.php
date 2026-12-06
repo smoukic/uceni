@@ -35,9 +35,14 @@ final class Web
         }
 
         $player = $this->player;
+        if ($path === '/profil/fotka') {
+            $this->learning->sendProfilePhoto($method, $player);
+            return;
+        }
         $progress = $this->progress;
         $packs = $this->packs;
         $wordsMode = $this->wordsMode;
+        $challengeXp = $player ? $this->store->challengeXp((int) $player['id'], $wordsMode) : 0;
         $url = $this->url(...);
         $round = $_SESSION[$this->roundKey] ?? null;
         $result = $_SESSION[$this->resultKey] ?? null;

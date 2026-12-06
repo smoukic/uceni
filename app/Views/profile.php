@@ -1,7 +1,7 @@
 <section class="panel narrow">
     <p class="tag">HRÁČSKÝ PROFIL</p>
     <h1><?= e($player['handle']) ?></h1>
-    <p><?= e($challengeName) ?> · <?= e(array_sum($progress)) ?> XP · <?= count($progress) ?> / <?= count($packs) ?> misí</p>
+    <p><?= e($challengeName) ?> · <?= e($challengeXp) ?> XP · <?= count($progress) ?> / <?= count($packs) ?> misí</p>
     <form class="stack" action="<?= e($url('/profil')) ?>" method="post">
         <?php csrf() ?>
         <label for="school">Škola (nepovinné)</label>
@@ -18,7 +18,7 @@
     <?php $summary = $profile['summary']; ?>
     <div class="profile-identity">
         <?php $avatar = $style['avatar'] ?? '🧭'; $portrait = str_starts_with($avatar, 'portrait-'); ?>
-        <span class="profile-avatar <?= isset($style['frame']) ? e('frame-' . $style['frame']) : '' ?> <?= $portrait ? e($avatar) : '' ?>" aria-hidden="true"><?= $portrait ? '' : e($avatar) ?></span>
+        <span class="profile-avatar <?= isset($style['frame']) ? e('frame-' . $style['frame']) : '' ?> <?= $portrait ? e($avatar) : '' ?>" aria-hidden="true"><?php if (!empty($style['photo'])): ?><img src="/profil/fotka" alt=""><?php elseif (!$portrait): ?><?= e($avatar) ?><?php endif ?></span>
         <div><strong><?= e($player['handle']) ?></strong><?php if (isset($style['pin'])): ?> <span aria-label="Ozdoba profilu"><?= e($style['pin']) ?></span><?php endif ?><p><?= e($style['title'] ?? $summary['title']) ?></p></div>
     </div>
     <?php require __DIR__ . '/learning-stats.php'; ?>

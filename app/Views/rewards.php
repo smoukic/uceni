@@ -5,6 +5,37 @@
     <?php require __DIR__ . '/learning-stats.php'; ?>
 </section>
 
+<section class="panel learning-panel narrow">
+    <h2>Vlastní profilová fotka</h2>
+    <?php if ($photoStatus === null): ?>
+        <p>Odemkni vlastní fotku za <strong><?= LearningStore::PHOTO_COST ?> mincí</strong>. Mince se odečtou až po uložení. Další výměny jsou zdarma.</p>
+    <?php else: ?>
+        <p>Vlastní fotku máš odemčenou. Můžeš ji kdykoli zdarma změnit.</p>
+    <?php endif ?>
+    <p>Fotku uvidíš jen ve svém přihlášeném profilu.</p>
+    <?php if (!empty($photoStatus['uploaded'])): ?>
+        <span class="profile-avatar"><img src="/profil/fotka" alt="Tvoje profilová fotka"></span>
+        <form method="post" class="learning-actions">
+            <?php csrf() ?><input type="hidden" name="item" value="<?= LearningStore::PHOTO_ITEM ?>">
+            <?php if (($equipped['avatar'] ?? null) !== LearningStore::PHOTO_ITEM): ?>
+                <button class="btn secondary" name="action" value="equip">Použít fotku</button>
+            <?php endif ?>
+            <button class="btn secondary" name="action" value="delete-photo">Odstranit fotku</button>
+        </form>
+    <?php endif ?>
+    <?php if ($photoStatus !== null || $summary['balance'] >= LearningStore::PHOTO_COST): ?>
+        <form method="post" enctype="multipart/form-data" class="stack" id="profile-photo-form">
+            <?php csrf() ?><input type="hidden" name="action" value="photo">
+            <label>Vybrat fotku <input type="file" name="photo" accept="image/*" required></label>
+            <p role="status" id="profile-photo-status"></p>
+            <button class="btn primary"><?= $photoStatus === null ? 'Odemknout a uložit fotku' : 'Uložit fotku' ?></button>
+        </form>
+        <script src="/profile-photo.js" defer></script>
+    <?php else: ?>
+        <p>Na odemčení ti chybí <?= e(LearningStore::PHOTO_COST - $summary['balance']) ?> mincí.</p>
+    <?php endif ?>
+</section>
+
 <section class="panel learning-panel">
     <h2>Obchod</h2>
     <ul class="reward-grid">

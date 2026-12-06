@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS cosmetics (
     item TEXT NOT NULL,
     PRIMARY KEY (player, item)
 );
+CREATE TABLE IF NOT EXISTS profile_photos (
+    player INTEGER PRIMARY KEY REFERENCES players(id),
+    image BLOB
+);
 CREATE TABLE IF NOT EXISTS equipped_cosmetics (
     player INTEGER NOT NULL,
     category TEXT NOT NULL,

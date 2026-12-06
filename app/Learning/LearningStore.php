@@ -4,8 +4,10 @@ declare(strict_types=1);
 final class LearningStore
 {
     private array $config;
-    private const SCHEMA_VERSION = 5;
+    private const SCHEMA_VERSION = 6;
     public const MAX_GUARDIANS = 3;
+    public const PHOTO_COST = 120;
+    public const PHOTO_ITEM = 'own-profile-photo';
 
     public function __construct(private PDO $db)
     {
@@ -15,11 +17,13 @@ final class LearningStore
             $db->exec('PRAGMA foreign_keys = OFF');
             try {
                 $this->transaction(function () use ($db): void {
-                    if ((int) $db->query('PRAGMA user_version')->fetchColumn() >= self::SCHEMA_VERSION) {
+                    $version = (int) $db->query('PRAGMA user_version')->fetchColumn();
+                    if ($version >= self::SCHEMA_VERSION) {
                         return;
                     }
                     $db->exec(file_get_contents(__DIR__ . '/schema.sql'));
-                    $db->exec('CREATE TABLE guardian_links_new (
+                    if ($version < 5) {
+                        $db->exec('CREATE TABLE guardian_links_new (
                         guardian INTEGER NOT NULL REFERENCES guardians(id),
                         child INTEGER NOT NULL REFERENCES players(id),
                         PRIMARY KEY (guardian, child)
@@ -28,9 +32,10 @@ final class LearningStore
                     DROP TABLE guardian_links;
                     ALTER TABLE guardian_links_new RENAME TO guardian_links;
                     CREATE INDEX guardian_links_child ON guardian_links (child)');
-                    if ($db->query('PRAGMA foreign_key_check(guardian_links)')->fetch()
-                        || $db->query('PRAGMA foreign_key_check(guardian_rewards)')->fetch()) {
-                        throw new RuntimeException('Invalid guardian links after schema migration.');
+                        if ($db->query('PRAGMA foreign_key_check(guardian_links)')->fetch()
+                            || $db->query('PRAGMA foreign_key_check(guardian_rewards)')->fetch()) {
+                            throw new RuntimeException('Invalid guardian links after schema migration.');
+                        }
                     }
                     $db->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
                 });
@@ -88,8 +93,7 @@ final class LearningStore
 
     private function xp(int $player): int
     {
-        return (int) $this->query('SELECT COALESCE(SUM(xp), 0) FROM achievement_events a WHERE player = ?
-            AND NOT EXISTS (SELECT 1 FROM suspended_xp s WHERE s.player = a.player AND s.source = a.source)', [$player])->fetchColumn();
+        return (int) $this->query('SELECT COALESCE(SUM(xp), 0) FROM achievement_events WHERE player = ?', [$player])->fetchColumn();
     }
 
     private function postCoins(int $player, string $source, string $label, int $delta): bool
@@ -116,7 +120,7 @@ final class LearningStore
         $added = $this->query('INSERT INTO achievement_events VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
             [$player, $source, $xp, $day]);
         if (!$added->rowCount()) {
-            return $this->query('DELETE FROM suspended_xp WHERE player = ? AND source = ?', [$player, $source])->rowCount() > 0;
+            return false;
         }
         $rate = max(1, (int) $this->config['xpPerCoin']);
         $remainder = (int) $this->query('SELECT remainder FROM wallets WHERE player = ?', [$player])->fetchColumn();
@@ -134,12 +138,14 @@ final class LearningStore
             $mode = $wordsMode ? 'words' : 'order';
             $added = $this->query("INSERT INTO $table VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [$player, $level, $xp]);
             if ($added->rowCount()) {
-                $this->grant($player, "cestina:$mode:$level", $xp, 'Dokončená česká mise');
+                $earned = $this->grant($player, "cestina:$mode:$level", $xp, 'Dokončená česká mise');
                 $done = (int) $this->query("SELECT COUNT(*) FROM $table WHERE player = ?", [$player])->fetchColumn();
                 if ($done >= 7) {
                     $this->grant($player, "bonus:cestina:$mode", 100, 'Dokončená česká výzva');
                 }
-                $this->awardChallenges($player);
+                if ($earned) {
+                    $this->awardChallenges($player);
+                }
             }
         });
     }
@@ -332,6 +338,9 @@ final class LearningStore
 
     public function buy(int $player, string $item): bool
     {
+        if ($item === self::PHOTO_ITEM) {
+            return false;
+        }
         return $this->transaction(function () use ($player, $item): bool {
             $product = $this->cosmetics()[$item] ?? null;
             if (!$product || !$product[4]) {
@@ -349,16 +358,68 @@ final class LearningStore
     public function equip(int $player, string $item, bool $remove): bool
     {
         $category = $this->cosmetics()[$item][0] ?? null;
+        if ($item === self::PHOTO_ITEM) {
+            return $this->transaction(function () use ($player, $remove): bool {
+                if (!$this->profilePhoto($player)) {
+                    return false;
+                }
+                $this->setEquipped($player, 'avatar', self::PHOTO_ITEM, $remove);
+                return true;
+            });
+        }
         if ($category === null || !in_array($item, $this->owned($player), true)) {
             return false;
         }
+        $this->setEquipped($player, $category, $item, $remove);
+        return true;
+    }
+
+    private function setEquipped(int $player, string $category, string $item, bool $remove): void
+    {
         if ($remove) {
             $this->query('DELETE FROM equipped_cosmetics WHERE player = ? AND category = ? AND item = ?', [$player, $category, $item]);
         } else {
             $this->query('INSERT INTO equipped_cosmetics VALUES (?, ?, ?)
                 ON CONFLICT(player, category) DO UPDATE SET item = excluded.item', [$player, $category, $item]);
         }
-        return true;
+    }
+
+    public function photoStatus(int $player): ?array
+    {
+        return $this->query('SELECT image IS NOT NULL AS uploaded FROM profile_photos WHERE player = ?', [$player])->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function profilePhoto(int $player): ?string
+    {
+        return $this->query('SELECT image FROM profile_photos WHERE player = ?', [$player])->fetchColumn() ?: null;
+    }
+
+    public function saveProfilePhoto(int $player, string $image): bool
+    {
+        return $this->transaction(function () use ($player, $image): bool {
+            if ($this->photoStatus($player) === null) {
+                $this->initialize($player);
+                if (!$this->postCoins($player, 'cosmetic:' . self::PHOTO_ITEM, 'Vlastní profilová fotka', -self::PHOTO_COST)) {
+                    return false;
+                }
+                $this->query('INSERT INTO cosmetics VALUES (?, ?)', [$player, self::PHOTO_ITEM]);
+            }
+            $statement = $this->db->prepare('INSERT INTO profile_photos VALUES (?, ?)
+                ON CONFLICT(player) DO UPDATE SET image = excluded.image');
+            $statement->bindValue(1, $player, PDO::PARAM_INT);
+            $statement->bindValue(2, $image, PDO::PARAM_LOB);
+            $statement->execute();
+            $this->setEquipped($player, 'avatar', self::PHOTO_ITEM, false);
+            return true;
+        });
+    }
+
+    public function deleteProfilePhoto(int $player): bool
+    {
+        return $this->transaction(function () use ($player): bool {
+            $this->setEquipped($player, 'avatar', self::PHOTO_ITEM, true);
+            return $this->query('UPDATE profile_photos SET image = NULL WHERE player = ? AND image IS NOT NULL', [$player])->rowCount() > 0;
+        });
     }
 
     public function guardianActivation(): string
@@ -477,6 +538,23 @@ final class LearningStore
         return $this->query("SELECT r.*, EXISTS (
             SELECT 1 FROM reward_claims c WHERE c.reward = r.id AND c.status IN ('pending', 'approved')) AS open
             FROM guardian_rewards r WHERE child = ? AND active = 1 ORDER BY id", [$player])->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function guardianRewardPresets(): array
+    {
+        return $this->config['guardianPresets'];
+    }
+
+    public function addGuardianRewardPreset(int $guardian, int $child, string $title): bool
+    {
+        $cost = $this->guardianRewardPresets()[$title] ?? null;
+        if ($cost === null || !isset($this->children($guardian)[$child])) {
+            return false;
+        }
+        return $this->query('INSERT INTO guardian_rewards (guardian, child, title, cost, active)
+            SELECT ?, ?, ?, ?, 1 WHERE NOT EXISTS
+                (SELECT 1 FROM guardian_rewards WHERE guardian = ? AND child = ? AND title = ?)',
+            [$guardian, $child, $title, $cost, $guardian, $child, $title])->rowCount() > 0;
     }
 
     public function guardianRewards(int $guardian, int $child): array
@@ -603,25 +681,10 @@ final class LearningStore
         if ($exam) {
             $tasks[] = 'exam';
         }
-        $sources = array_map(static fn(string $task): string => "course:$id:$task", $tasks);
-        $sources[] = "bonus:$id:mission:$mission";
-        if (($results['mission:' . $mission] ?? 0) >= 80) {
-            $sources[] = "bonus:$id:topic:" . $entry['topic'];
-        }
-        if ($exam) {
-            $sources[] = "bonus:$id:grade";
-        }
-        $placeholders = implode(',', array_fill(0, count($sources), '?'));
-        $parameter = [$player, ...$sources];
-        $rows = $this->query("SELECT a.source, a.xp FROM achievement_events a WHERE a.player = ?
-            AND a.source IN ($placeholders) AND NOT EXISTS
-            (SELECT 1 FROM suspended_xp s WHERE s.player = a.player AND s.source = a.source) ORDER BY a.source",
-            $parameter)->fetchAll(PDO::FETCH_KEY_PAIR);
-        $xp = array_sum($rows);
         $revision = $this->query('SELECT COALESCE(MAX(rowid), 0) FROM course_attempts WHERE player = ? AND course = ?',
             [$player, $id])->fetchColumn();
-        $key = hash('sha256', json_encode([$id, $mission, $revision, $rows], JSON_THROW_ON_ERROR));
-        return compact('xp', 'exam', 'key', 'tasks') + ['sources' => array_keys($rows)];
+        $key = hash('sha256', json_encode([$id, $mission, $revision, array_intersect_key($results, array_flip($tasks))], JSON_THROW_ON_ERROR));
+        return compact('exam', 'key', 'tasks');
     }
 
     public function resetMission(int $player, array $course, string $mission, string $expected): bool
@@ -630,9 +693,6 @@ final class LearningStore
             $preview = $this->missionResetPreview($player, $course, $mission);
             if (!$preview || !hash_equals($preview['key'], $expected)) {
                 return false;
-            }
-            foreach ($preview['sources'] as $source) {
-                $this->query('INSERT INTO suspended_xp VALUES (?, ?) ON CONFLICT DO NOTHING', [$player, $source]);
             }
             foreach ($preview['tasks'] as $task) {
                 $this->query('DELETE FROM course_results WHERE player = ? AND course = ? AND task = ?', [$player, $course['id'], $task]);
@@ -645,13 +705,11 @@ final class LearningStore
     {
         return $this->transaction(function () use ($player, $level, $words, $expected): bool {
             $table = $words ? 'word_medals' : 'medals';
-            $mode = $words ? 'words' : 'order';
             $this->initialize($player);
             $current = $this->query("SELECT xp FROM $table WHERE player = ? AND level = ?", [$player, $level])->fetchColumn();
             if ($current === false || (string) $current !== $expected) {
                 return false;
             }
-            $this->query('INSERT INTO suspended_xp VALUES (?, ?) ON CONFLICT DO NOTHING', [$player, "cestina:$mode:$level"]);
             $this->query("DELETE FROM $table WHERE player = ? AND level = ?", [$player, $level]);
             return true;
         });
@@ -680,6 +738,9 @@ final class LearningStore
 
     public function saveCosmetic(string $id, array $product): bool
     {
+        if ($id === self::PHOTO_ITEM) {
+            return false;
+        }
         return $this->transaction(function () use ($id, $product): bool {
             $previous = $this->cosmetics()[$id] ?? null;
             if ($previous && $previous[0] !== $product[0]) {

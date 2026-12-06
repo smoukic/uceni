@@ -35,7 +35,9 @@ final class LearningWeb
         $items = $this->store->cosmetics();
         $style = [];
         foreach ($this->store->equipped($player) as $category => $item) {
-            if (isset($items[$item])) {
+            if ($category === 'avatar' && $item === LearningStore::PHOTO_ITEM) {
+                $style['photo'] = true;
+            } elseif (isset($items[$item])) {
                 $style[$category] = $items[$item][2];
             }
         }
@@ -389,7 +391,7 @@ final class LearningWeb
             unset($_SESSION[$words ? 'wordRound' : 'round'], $_SESSION[$words ? 'wordResult' : 'result']);
             $this->redirect('/mise/' . $level . ($words ? '?vyzva=slova' : ''), 'Misi můžeš projít znovu.');
         }
-        $this->redirect($url, 'Restart se neprovedl. Aktualizuj stránku nebo potvrď ztrátu XP.');
+        $this->redirect($url, 'Restart se neprovedl. Aktualizuj stránku a potvrď restart znovu.');
     }
 
     private function rewards(string $method, ?array $player): array
@@ -403,6 +405,8 @@ final class LearningWeb
             $request = $this->field('request');
             $action = $this->field('action');
             $success = match ($action) {
+                'photo' => $this->uploadProfilePhoto($id),
+                'delete-photo' => $this->store->deleteProfilePhoto($id),
                 'buy' => $this->store->buy($id, $item),
                 'equip' => $this->store->equip($id, $item, false),
                 'remove' => $this->store->equip($id, $item, true),
@@ -421,12 +425,57 @@ final class LearningWeb
             'cosmetics' => $this->store->cosmetics(),
             'owned' => $this->store->owned($id),
             'equipped' => $this->store->equipped($id),
+            'photoStatus' => $this->store->photoStatus($id),
             'rewards' => $this->store->childRewards($id),
             'coins' => $this->store->coinHistory($id),
             'claims' => $this->store->claims($id),
             'guardianCount' => $this->store->guardianCount($id),
             'statuses' => self::STATUS,
         ]];
+    }
+
+    public function sendProfilePhoto(string $method, ?array $player): void
+    {
+        if ($method === 'POST') {
+            http_response_code(405);
+            header('Allow: GET, HEAD');
+            return;
+        }
+        $photo = $player ? $this->store->profilePhoto((int) $player['id']) : null;
+        if ($photo === null) {
+            http_response_code(404);
+            return;
+        }
+        header('Content-Type: image/jpeg');
+        header('Content-Length: ' . strlen($photo));
+        header('Cross-Origin-Resource-Policy: same-origin');
+        if ($method === 'GET') {
+            echo $photo;
+        }
+    }
+
+    private function uploadProfilePhoto(int $player): bool
+    {
+        $file = $_FILES['photo'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? null) !== UPLOAD_ERR_OK
+            || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])
+            || ($file['size'] ?? PHP_INT_MAX) > 512 * 1024 || !extension_loaded('gd')) {
+            $this->redirect('/odmeny', 'Fotku se nepodařilo načíst. Zkus jiný obrázek.');
+        }
+        $bytes = file_get_contents($file['tmp_name']);
+        $info = $bytes !== false ? @getimagesizefromstring($bytes) : false;
+        if (!$info || max($info[0], $info[1]) > 2048 || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
+            || !($image = @imagecreatefromstring($bytes))) {
+            $this->redirect('/odmeny', 'Použij čitelný obrázek JPEG, PNG nebo WebP.');
+        }
+        $size = min($info[0], $info[1]);
+        $portrait = imagecreatetruecolor(320, 320);
+        imagefill($portrait, 0, 0, imagecolorallocate($portrait, 255, 255, 255));
+        imagecopyresampled($portrait, $image, 0, 0, intdiv($info[0] - $size, 2), intdiv($info[1] - $size, 2), 320, 320, $size, $size);
+        ob_start();
+        $encoded = imagejpeg($portrait, null, 88);
+        $photo = ob_get_clean();
+        return $encoded && $photo !== '' && $this->store->saveProfilePhoto($player, $photo);
     }
 
     private function currentGuardian(): ?int
@@ -496,6 +545,8 @@ final class LearningWeb
             if (isset($this->store->children($guardian)[$child])) {
                 if ($action === 'grade') {
                     $success = $this->accounts->setGrade($child, (int) $this->field('grade'), (int) $this->field('ceiling'));
+                } elseif ($action === 'add-preset') {
+                    $success = $this->store->addGuardianRewardPreset($guardian, $child, $this->field('title'));
                 } elseif ($action === 'save') {
                     $title = trim($this->field('title'));
                     $cost = filter_var($this->field('cost'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
@@ -537,6 +588,7 @@ final class LearningWeb
             'progressByCourse' => $progressByCourse,
             'attempts' => $child ? $this->store->recentAttempts($child) : [],
             'rewards' => $child ? $this->store->guardianRewards($guardian, $child) : [],
+            'rewardPresets' => $this->store->guardianRewardPresets(),
             'claims' => $child ? $this->store->claims($child, $guardian) : [],
             'coins' => $child ? $this->store->coinHistory($child) : [],
             'statuses' => self::STATUS,

@@ -102,10 +102,9 @@ uvedený základ Hi-Fi TTS pod CC BY 4.0. Diktáty hodnotí diakritiku, velká
 písmena a interpunkci. Pro každý ročník je šest vět.
 
 Aktivní čas je odhad od zobrazení otázky do odpovědi a nejvýše 90 sekund za
-krok. Přehled zachovává průběžné pokusy, skóre a data opakování. Restart
-vyžaduje potvrzení vypočtené ztráty XP. Dříve získané mince a nákupy zůstávají,
-XP se vrátí až po opětovném zvládnutí. Opětovné získání stejných XP nevytváří
-další mince.
+krok. Přehled zachovává průběžné pokusy, skóre a data opakování. Potvrzený
+restart vynuluje postup v misi. Získané XP, mince a nákupy zůstávají.
+Opakované splnění stejné úlohy další XP ani mince nepřidá.
 
 Správu ročníků a nabídky kosmetiky otevře oprávněný rodičovský účet na
 `/sprava`. Oprávnění jednorázově nastaví provozovatel v terminálu.

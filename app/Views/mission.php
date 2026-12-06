@@ -20,7 +20,7 @@
 <section class="panel learning-panel narrow">
     <details>
         <summary>Začít část znovu</summary>
-        <p>Ztratíš <strong><?= e($progress[$level]) ?> XP</strong> za tuto misi a další mise budou dočasně zamčené. Po novém zvládnutí se XP vrátí. Mince zůstávají.</p>
+        <p>Postup v této misi se vynuluje a další mise se dočasně zamknou. Získané XP a mince ti zůstanou. Za opakované splnění stejné mise další nedostaneš.</p>
         <form method="post" action="<?= e($url('/restart-cestiny')) ?>" class="stack">
             <?php csrf() ?>
             <input type="hidden" name="level" value="<?= e($level) ?>"><input type="hidden" name="xp" value="<?= e($progress[$level]) ?>">

@@ -95,6 +95,24 @@
     </section>
     <section class="panel learning-panel">
         <h2>Vlastní odměny</h2>
+        <?php $unusedPresets = array_diff_key($rewardPresets, array_column($rewards, 'cost', 'title')); ?>
+        <?php if ($unusedPresets): ?>
+            <h3>Připravené odměny</h3>
+            <ul class="reward-grid">
+                <?php foreach ($unusedPresets as $title => $cost): ?>
+                    <li>
+                        <h4><?= e($title) ?></h4>
+                        <p><?= e($cost) ?> mincí</p>
+                        <form method="post" action="/rodic">
+                            <?php csrf() ?>
+                            <input type="hidden" name="child" value="<?= e($child) ?>">
+                            <input type="hidden" name="title" value="<?= e($title) ?>">
+                            <button class="btn secondary" name="action" value="add-preset">Přidat odměnu</button>
+                        </form>
+                    </li>
+                <?php endforeach ?>
+            </ul>
+        <?php endif ?>
         <?php foreach ([...$rewards, ['id' => 0, 'title' => '', 'cost' => '', 'active' => 1]] as $reward): ?>
             <details class="reward-editor" <?= $reward['id'] ? '' : 'open' ?>>
                 <summary><?= $reward['id'] ? e($reward['title']) . ' · ' . e($reward['cost']) . ' mincí' . ($reward['active'] ? '' : ' · neaktivní') : 'Přidat odměnu' ?></summary>

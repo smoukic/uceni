@@ -87,16 +87,35 @@ try {
     $learn->recordResult(10, $course, 'mission:start', 100, 'b');
     $before = $learn->summary(10);
     $reset = $learn->missionResetPreview(10, $course, 'start');
-    check($reset['xp'] === 160, 'Exact chapter reset XP quote');
     check(!$learn->resetMission(10, $course, 'start', 'wrong'), 'Invalid quote rejected');
     check($learn->resetMission(10, $course, 'start', $reset['key']), 'Chapter reset');
     check(!$learn->resetMission(10, $course, 'start', $reset['key']), 'Duplicate reset rejected');
-    check($learn->summary(10)['xp'] === $before['xp'] - 160, 'XP loss applied');
-    $learn->recordResult(10, $course, 'lesson:be', 100, 'c');
-    $learn->recordResult(10, $course, 'mission:start', 100, 'd');
-    check($learn->summary(10)['xp'] === $before['xp'] && $learn->summary(10)['balance'] === $before['balance'], 'Remastery restores XP without reissuing coins');
+    check($learn->summary(10)['xp'] === $before['xp'], 'Chapter reset preserves earned XP');
+    $db->exec("INSERT INTO suspended_xp VALUES (10, 'course:anglictina/6:lesson:be')");
+    check($learn->summary(10)['xp'] === $before['xp'], 'XP from older resets counts again');
+    check($learn->recordResult(10, $course, 'lesson:be', 100, 'c') === 0, 'Repeated lesson earns no XP');
+    check($learn->recordResult(10, $course, 'mission:start', 100, 'd') === 0, 'Repeated mission earns no XP');
+    check($learn->summary(10)['xp'] === $before['xp'] && $learn->summary(10)['balance'] === $before['balance'], 'Remastery preserves XP and coin balance');
     check(!$learn->resetMission(10, $course, 'start', $reset['key']), 'Old quote cannot restart a remastered chapter');
     check(count($learn->recentAttempts(10)) === 4, 'Attempt history survives reset');
+    check($learn->resetCzech(10, 0, false, '100') && $store->progress(10) === [], 'Word mission progress resets');
+    check($store->challengeXp(10, false) === 100 && $learn->summary(10)['xp'] === $before['xp'], 'Word mission XP stays on the map and in the total');
+    $learn->awardCzech(10, 0, 100, false);
+    check($learn->summary(10)['xp'] === $before['xp'] && $learn->summary(10)['balance'] === $before['balance'], 'Repeated word mission earns no XP or coins');
+
+    $photoStore = new Store(':memory:');
+    $photoPlayer = $photoStore->register('photo-test', 'sample-password', 3);
+    $photos = $photoStore->learning;
+    check(!$photos->saveProfilePhoto($photoPlayer, 'first-image') && $photos->photoStatus($photoPlayer) === null, 'Insufficient coins leave photo locked');
+    $photos->awardCzech($photoPlayer, 0, 1200, false);
+    $photoBalance = $photos->summary($photoPlayer)['balance'];
+    check(!$photos->buy($photoPlayer, LearningStore::PHOTO_ITEM), 'Photo unlock requires an upload');
+    check($photos->saveProfilePhoto($photoPlayer, 'first-image') && $photos->profilePhoto($photoPlayer) === 'first-image', 'First upload stores and unlocks photo');
+    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 120, 'Photo costs 120 coins');
+    check($photos->deleteProfilePhoto($photoPlayer) && $photos->profilePhoto($photoPlayer) === null, 'Deleting photo clears image');
+    check(!isset($photos->equipped($photoPlayer)['avatar']), 'Deleting photo clears its avatar slot');
+    check($photos->saveProfilePhoto($photoPlayer, 'new-image') && $photos->equipped($photoPlayer)['avatar'] === LearningStore::PHOTO_ITEM, 'Replacement equips photo even after deletion');
+    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 120, 'Replacement is free');
 
     check(Accounts::validPassword('les') && !Accounts::validPassword(''), 'Short nonempty passwords are allowed');
     $activation = $learn->guardianActivation();
@@ -112,6 +131,19 @@ try {
     check($learn->changeClaim($guardian, 1, 'rejected'), 'Rejection refunds coins');
     check(!$learn->changeClaim($guardian, 1, 'rejected') && !$learn->claim(10, 1, str_repeat('a', 32)), 'Replays cannot duplicate transaction');
     check($learn->summary(10)['balance'] === $wallet, 'Balance reconciles');
+    foreach (['parent-two', 'parent-three', 'parent-four'] as $index => $handle) {
+        $other = $learn->registerGuardian($handle, 'test-guardian-password', $learn->guardianActivation());
+        $code = $learn->guardianInvite($other);
+        $allowed = $index < 2;
+        check($learn->linkChild(10, $code) === $allowed, 'At most three distinct parents can pair');
+        check(isset($learn->children($other)[10]) === $allowed, 'Only paired parents can select the learner');
+        check(!$learn->linkChild(10, $code), 'Repeated pairing or fourth parent rejected');
+    }
+    check($learn->guardianCount(10) === 3, 'Three parent links recorded');
+    check(!$learn->addGuardianRewardPreset($guardian + 100, 10, 'Kino'), 'Unlinked parent cannot add a preset');
+    check($learn->addGuardianRewardPreset($guardian, 10, 'Kino'), 'Linked parent can add a preset');
+    check(!$learn->addGuardianRewardPreset($guardian, 10, 'Kino'), 'Preset is not duplicated');
+    check((int) array_column($learn->guardianRewards($guardian, 10), 'cost', 'title')['Kino'] === 200, 'Preset uses configured price');
     check($learn->saveCosmetic('smoke-tile', ['pin', 'Ozdoba', '★', 1, 0]) && !$learn->buy(10, 'smoke-tile'), 'Inactive product unavailable');
     $db->prepare('UPDATE players SET password = ? WHERE id = 10')->execute([password_hash('test-old-password', PASSWORD_DEFAULT)]);
     $outbox = [];
@@ -131,15 +163,6 @@ try {
     check($recovery->complete('reset', $token, 'les'), 'Password changed');
     check(!$recovery->complete('reset', $token, 'test-other-password'), 'Reset token is single use');
     check((int) $db->query('SELECT epoch FROM password_epochs WHERE player = 10')->fetchColumn() === 1, 'Sessions revoked');
-    foreach (['parent-two', 'parent-three', 'parent-four'] as $index => $handle) {
-        $other = $learn->registerGuardian($handle, 'test-guardian-password', $learn->guardianActivation());
-        $code = $learn->guardianInvite($other);
-        $allowed = $index < 2;
-        check($learn->linkChild(10, $code) === $allowed, 'At most three distinct parents can pair');
-        check(isset($learn->children($other)[10]) === $allowed, 'Only paired parents can select the learner');
-        check(!$learn->linkChild(10, $code), 'Repeated pairing or fourth parent rejected');
-    }
-    check($learn->guardianCount(10) === 3, 'Three parent links recorded');
     check(password_verify('les', $db->query('SELECT password FROM players WHERE id = 10')->fetchColumn()), 'New password persisted');
     check($learn->summary(10)['xp'] === $before['xp'], 'Password reset preserves XP');
 
@@ -160,6 +183,9 @@ try {
     $other = $upgraded->registerGuardian('new-parent', 'test-guardian-password', $upgraded->guardianActivation());
     check($upgraded->linkChild(10, $upgraded->guardianInvite($other)), 'Upgraded database permits a second parent');
     check((int) $old->query('PRAGMA foreign_keys')->fetchColumn() === 1 && !$old->query('PRAGMA foreign_key_check')->fetch(), 'Upgrade preserves foreign keys');
+    $old->exec('DROP TABLE profile_photos; PRAGMA user_version = 5');
+    $reopened = new LearningStore($old);
+    check($reopened->guardianCount(10) === 2 && $reopened->profilePhoto(10) === null, 'Version 5 upgrade creates photo storage and preserves multiple parents');
     echo "$courses courses, $items questions, $recordings recordings. Account, migration, XP and wallet checks OK.\n";
 } finally {
     unlink($database);

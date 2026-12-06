@@ -2,11 +2,13 @@
 return [
     'xpPerCoin' => 10,
     'titles' => [0 => 'Průzkumník', 3 => 'Objevitel', 6 => 'Znalec', 10 => 'Mistr výprav', 18 => 'Mentor'],
+    'guardianPresets' => [
+        'Pizza k večeři pro tři' => 70,
+        'Výběr filmu na rodinný večer' => 20,
+        'McDonald’s pro tři' => 100,
+        'Kino' => 200,
+    ],
     'cosmetics' => [
-        'lantern-fox' => ['avatar', 'Liška s lucernou', 'portrait-fox', 18],
-        'starlight-owl' => ['avatar', 'Hvězdná sova', 'portrait-owl', 25],
-        'crystal-dragon' => ['avatar', 'Křišťálový drak', 'portrait-dragon', 35],
-        'orbit-explorer' => ['avatar', 'Průzkumník vesmíru', 'portrait-astronaut', 45],
         'fox' => ['avatar', 'Liška', '🦊', 12],
         'owl' => ['avatar', 'Sova', '🦉', 18],
         'dragon' => ['avatar', 'Drak', '🐲', 35],
@@ -25,5 +27,9 @@ return [
         'ocean' => ['theme', 'Pod hladinou', 'ocean', 45],
         'number-guide' => ['title', 'Mistr čísel', 'Mistr čísel', 24],
         'rocket' => ['pin', 'Raketa', '🚀', 21],
+        'lantern-fox' => ['avatar', 'Liška s lucernou', 'portrait-fox', 18],
+        'starlight-owl' => ['avatar', 'Hvězdná sova', 'portrait-owl', 25],
+        'crystal-dragon' => ['avatar', 'Křišťálový drak', 'portrait-dragon', 35],
+        'orbit-explorer' => ['avatar', 'Průzkumník vesmíru', 'portrait-astronaut', 45],
     ],
 ];
