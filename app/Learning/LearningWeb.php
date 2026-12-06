@@ -410,14 +410,14 @@ final class LearningWeb
                 'link' => $this->store->linkChild($id, $this->field('code')),
                 default => false,
             };
-            $this->redirect('/odmeny', $success ? 'Hotovo.' : 'Akci se nepodařilo provést. Zkontroluj zůstatek, stav odměny nebo platnost kódu.');
-        }
-        return ['rewards', [
-            'summary' => $this->store->summary($id),
             if ($action === 'link') {
                 $this->redirect('/odmeny', $success ? 'Rodičovský účet je propojený.'
                     : 'Propojení se nepovedlo. Zkontroluj kód, počet propojených rodičů a jestli už je účet propojený.');
             }
+            $this->redirect('/odmeny', $success ? 'Hotovo.' : 'Akci se nepodařilo provést. Zkontroluj zůstatek, stav odměny nebo platnost kódu.');
+        }
+        return ['rewards', [
+            'summary' => $this->store->summary($id),
             'cosmetics' => $this->store->cosmetics(),
             'owned' => $this->store->owned($id),
             'equipped' => $this->store->equipped($id),
@@ -516,6 +516,17 @@ final class LearningWeb
         $child = is_string($requested) && isset($children[(int) $requested]) ? (int) $requested : array_key_first($children);
         $invite = $_SESSION['guardian_invite'] ?? null;
         unset($_SESSION['guardian_invite']);
+        $results = $child ? $this->store->courseHistory($child) : [];
+        $progressByCourse = [];
+        foreach ($results as $result) {
+            [$subject, $grade] = array_pad(explode('/', $result['course'], 2), 2, '');
+            $title = $this->curriculum->catalog[$subject]['title'] ?? $subject;
+            $course = $result['course'];
+            $progressByCourse[$course] ??= ['label' => $title . ($grade !== '' ? " · $grade. ročník" : ''), 'tested' => 0, 'passed' => 0];
+            $progressByCourse[$course]['tested']++;
+            $progressByCourse[$course]['passed'] += (int) ($result['score'] >= self::PASS);
+        }
+        ksort($progressByCourse, SORT_NATURAL);
         return ['guardian', compact('children', 'child', 'invite') + [
             'operator' => $this->store->operator((int) $guardian),
             'gradeSetting' => $child ? $this->accounts->grade($child) : null,
@@ -559,14 +570,3 @@ final class LearningWeb
         return $labels;
     }
 }
-        $results = $child ? $this->store->courseHistory($child) : [];
-        $progressByCourse = [];
-        foreach ($results as $result) {
-            [$subject, $grade] = array_pad(explode('/', $result['course'], 2), 2, '');
-            $title = $this->curriculum->catalog[$subject]['title'] ?? $subject;
-            $course = $result['course'];
-            $progressByCourse[$course] ??= ['label' => $title . ($grade !== '' ? " · $grade. ročník" : ''), 'tested' => 0, 'passed' => 0];
-            $progressByCourse[$course]['tested']++;
-            $progressByCourse[$course]['passed'] += (int) ($result['score'] >= self::PASS);
-        }
-        ksort($progressByCourse, SORT_NATURAL);

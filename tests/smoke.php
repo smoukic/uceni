@@ -145,10 +145,6 @@ try {
 
     check($db->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'SQLite integrity');
     check($db->query('PRAGMA foreign_key_check')->fetch() === false, 'Foreign keys');
-    echo "$courses courses, $items questions, $recordings recordings. Account, migration, XP and wallet checks OK.\n";
-} finally {
-    unlink($database);
-}
 
     $old = new PDO('sqlite::memory:');
     $old->exec('PRAGMA foreign_keys = ON; CREATE TABLE players (id INTEGER PRIMARY KEY);');
@@ -164,3 +160,7 @@ try {
     $other = $upgraded->registerGuardian('new-parent', 'test-guardian-password', $upgraded->guardianActivation());
     check($upgraded->linkChild(10, $upgraded->guardianInvite($other)), 'Upgraded database permits a second parent');
     check((int) $old->query('PRAGMA foreign_keys')->fetchColumn() === 1 && !$old->query('PRAGMA foreign_key_check')->fetch(), 'Upgrade preserves foreign keys');
+    echo "$courses courses, $items questions, $recordings recordings. Account, migration, XP and wallet checks OK.\n";
+} finally {
+    unlink($database);
+}
