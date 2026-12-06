@@ -329,6 +329,18 @@ final class LearningWeb
                 $_SESSION['admin_guardian_activation'] = $this->store->guardianActivation();
                 $this->redirect('/sprava');
             }
+            if ($action === 'assign-guardian') {
+                $guardianId = filter_var($this->field('guardian_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $childId = filter_var($this->field('child_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $saved = $guardianId !== false && $childId !== false && $this->store->assignGuardian($guardianId, $childId);
+                $this->redirect('/sprava#propojeni', $saved ? 'Žák a rodič jsou propojení.'
+                    : 'Propojení se nepodařilo. Zkontrolujte účty, stávající propojení a limit tří rodičů.');
+            }
+            if ($action === 'grant-operator') {
+                $saved = $this->store->grantOperator($this->field('guardian_handle'));
+                $this->redirect('/sprava#spravci', $saved ? 'Rodič získal oprávnění správce.'
+                    : 'Účet už je správcem nebo rodičovský účet neexistuje.');
+            }
             if ($action === 'grade') {
                 $player = (int) $this->field('player');
                 $known = $this->store->learnerExists($player);
@@ -361,7 +373,12 @@ final class LearningWeb
             $activation = $_SESSION['admin_guardian_activation'] ?? null;
             unset($_SESSION['admin_guardian_activation']);
         }
-        return ['admin', compact('learners', 'settings', 'search', 'activation') + ['products' => $this->store->cosmetics()]];
+        return ['admin', compact('learners', 'settings', 'search', 'activation') + [
+            'products' => $this->store->cosmetics(),
+            'guardians' => $this->store->guardianDirectory(),
+            'students' => $this->store->learnerDirectory(),
+            'links' => $this->store->guardianLinks(),
+        ]];
     }
 
     private function history(?array $player, string $method): array
@@ -487,6 +504,12 @@ final class LearningWeb
             return null;
         }
         return $id ?: null;
+    }
+
+    public function guardianAccountPath(): ?string
+    {
+        $guardian = $this->currentGuardian();
+        return $guardian ? ($this->store->operator($guardian) ? '/sprava' : '/rodic') : null;
     }
 
     private function guardian(string $method): array

@@ -35,6 +35,7 @@ final class Web
         }
 
         $player = $this->player;
+        $guardianAccountPath = $this->learning->guardianAccountPath();
         if ($path === '/profil/fotka') {
             $this->learning->sendProfilePhoto($method, $player);
             return;

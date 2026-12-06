@@ -39,8 +39,13 @@ $coursePage = isset($page['course']);
             <a href="<?= e($coursePage ? $page['course']['url'] : $url('/')) ?>" <?= in_array($view, ['map', 'course'], true) ? 'aria-current="page"' : '' ?>>Mapa</a>
             <a href="<?= e($url('/parta')) ?>" <?= $view === 'team' ? 'aria-current="page"' : '' ?>>Parta</a>
             <?php if ($player): ?><a href="/odmeny" <?= $view === 'rewards' ? 'aria-current="page"' : '' ?>>Odměny</a><?php endif ?>
-            <?php if (!empty($_SESSION['guardian'])): ?><a href="/rodic">Rodič</a><?php endif ?>
-            <a class="nav-account" href="<?= e($url($player ? '/profil' : '/prihlaseni')) ?>"><?= $player ? 'Profil' : 'Přihlásit se' ?></a>
+            <?php if ($guardianAccountPath === '/sprava'): ?><a href="/rodic" <?= $view === 'guardian' ? 'aria-current="page"' : '' ?>>Rodič</a><?php endif ?>
+            <?php if ($guardianAccountPath): ?>
+                <a class="nav-account" href="<?= e($guardianAccountPath) ?>"
+                    <?= $path === $guardianAccountPath ? 'aria-current="page"' : '' ?>><?= $guardianAccountPath === '/sprava' ? 'Správa' : 'Rodičovská sekce' ?></a>
+            <?php else: ?>
+                <a class="nav-account" href="<?= e($url($player ? '/profil' : '/prihlaseni')) ?>"><?= $player ? 'Profil' : 'Přihlásit se' ?></a>
+            <?php endif ?>
         </nav>
     </div>
 </header>

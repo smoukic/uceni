@@ -29,6 +29,64 @@
         </details>
     <?php endforeach ?>
 </section>
+<section class="panel learning-panel" id="propojeni">
+    <h2>Propojení žáků a rodičů</h2>
+    <?php if ($students && $guardians): ?>
+        <form method="post" action="/sprava" class="stack">
+            <?php csrf() ?>
+            <label>Žák
+                <select name="child_id" required>
+                    <option value="">Vyberte žáka</option>
+                    <?php foreach ($students as $id => $name): ?><option value="<?= e($id) ?>"><?= e($name) ?></option><?php endforeach ?>
+                </select>
+            </label>
+            <label>Rodič
+                <select name="guardian_id" required>
+                    <option value="">Vyberte rodiče</option>
+                    <?php foreach ($guardians as $entry): ?><option value="<?= e($entry['id']) ?>"><?= e($entry['handle']) ?></option><?php endforeach ?>
+                </select>
+            </label>
+            <button class="btn primary" name="action" value="assign-guardian">Propojit žáka s rodičem</button>
+        </form>
+    <?php else: ?>
+        <p>Pro propojení potřebujete existující žákovský a rodičovský účet.</p>
+    <?php endif ?>
+    <h3>Všechna propojení</h3>
+    <?php if ($links): ?>
+        <ul class="history-list">
+            <?php foreach ($links as $link): ?>
+                <li><span>Žák <strong><?= e($link['child']) ?></strong></span><span>Rodič <strong><?= e($link['guardian']) ?></strong></span></li>
+            <?php endforeach ?>
+        </ul>
+    <?php else: ?>
+        <p>Zatím tu nejsou žádná propojení.</p>
+    <?php endif ?>
+</section>
+<section class="panel learning-panel" id="spravci">
+    <h2>Správci</h2>
+    <?php
+    $operators = array_filter($guardians, static fn (array $entry): bool => (bool) $entry['operator']);
+    $parents = array_diff_key($guardians, $operators);
+    ?>
+    <ul class="history-list">
+        <?php foreach ($operators as $entry): ?><li><?= e($entry['handle']) ?></li><?php endforeach ?>
+    </ul>
+    <?php if ($parents): ?>
+        <p>Nový správce získá plný přístup do správy aplikace.</p>
+        <form method="post" action="/sprava" class="stack">
+            <?php csrf() ?>
+            <label>Rodičovský účet
+                <select name="guardian_handle" required>
+                    <option value="">Vyberte rodiče</option>
+                    <?php foreach ($parents as $entry): ?><option value="<?= e($entry['handle']) ?>"><?= e($entry['handle']) ?></option><?php endforeach ?>
+                </select>
+            </label>
+            <button class="btn primary" name="action" value="grant-operator">Přidat správce</button>
+        </form>
+    <?php else: ?>
+        <p>Všechny rodičovské účty už mají roli správce.</p>
+    <?php endif ?>
+</section>
 <section class="panel learning-panel">
     <h2>Katalog virtuálních odměn</h2>
     <p>U vlastněných odměn se zachovává typ. Deaktivované odměny lze dál používat, pokud už byly zakoupené.</p>

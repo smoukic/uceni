@@ -513,13 +513,43 @@ final class LearningStore
         return $this->transaction(function () use ($child, $code): bool {
             $key = hash('sha256', strtolower(trim($code)));
             $guardian = $this->query('SELECT guardian FROM guardian_invites WHERE code_hash = ? AND expires >= ?', [$key, time()])->fetchColumn();
-            if (!$guardian || $this->guardianCount($child) >= self::MAX_GUARDIANS
-                || !$this->query('INSERT INTO guardian_links VALUES (?, ?) ON CONFLICT DO NOTHING', [$guardian, $child])->rowCount()) {
+            if (!$guardian || !$this->insertGuardianLink((int) $guardian, $child)) {
                 return false;
             }
             $this->query('DELETE FROM guardian_invites WHERE code_hash = ?', [$key]);
             return true;
         });
+    }
+
+    public function assignGuardian(int $guardian, int $child): bool
+    {
+        return $this->transaction(fn (): bool => $this->insertGuardianLink($guardian, $child));
+    }
+
+    private function insertGuardianLink(int $guardian, int $child): bool
+    {
+        return $this->guardianCount($child) < self::MAX_GUARDIANS
+            && $this->query('INSERT INTO guardian_links (guardian, child)
+                SELECT guardians.id, players.id FROM guardians CROSS JOIN players
+                WHERE guardians.id = ? AND players.id = ? ON CONFLICT DO NOTHING', [$guardian, $child])->rowCount() > 0;
+    }
+
+    public function guardianDirectory(): array
+    {
+        return $this->query('SELECT g.id, g.handle, o.guardian IS NOT NULL AS operator
+            FROM guardians g LEFT JOIN operators o ON o.guardian = g.id ORDER BY g.handle')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function learnerDirectory(): array
+    {
+        return $this->query('SELECT id, handle FROM players ORDER BY handle')->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function guardianLinks(): array
+    {
+        return $this->query('SELECT p.handle AS child, g.handle AS guardian
+            FROM guardian_links l JOIN players p ON p.id = l.child JOIN guardians g ON g.id = l.guardian
+            ORDER BY p.handle, g.handle')->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function children(int $guardian): array
