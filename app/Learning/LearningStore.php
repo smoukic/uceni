@@ -4,16 +4,39 @@ declare(strict_types=1);
 final class LearningStore
 {
     private array $config;
-    private const SCHEMA_VERSION = 3;
+    private const SCHEMA_VERSION = 5;
+    public const MAX_GUARDIANS = 3;
 
     public function __construct(private PDO $db)
     {
         $this->config = require __DIR__ . '/../Content/rewards.php';
         if ((int) $db->query('PRAGMA user_version')->fetchColumn() < self::SCHEMA_VERSION) {
-            $this->transaction(function () use ($db): void {
-                $db->exec(file_get_contents(__DIR__ . '/schema.sql'));
-                $db->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
-            });
+            $foreignKeys = (int) $db->query('PRAGMA foreign_keys')->fetchColumn();
+            $db->exec('PRAGMA foreign_keys = OFF');
+            try {
+                $this->transaction(function () use ($db): void {
+                    if ((int) $db->query('PRAGMA user_version')->fetchColumn() >= self::SCHEMA_VERSION) {
+                        return;
+                    }
+                    $db->exec(file_get_contents(__DIR__ . '/schema.sql'));
+                    $db->exec('CREATE TABLE guardian_links_new (
+                        guardian INTEGER NOT NULL REFERENCES guardians(id),
+                        child INTEGER NOT NULL REFERENCES players(id),
+                        PRIMARY KEY (guardian, child)
+                    );
+                    INSERT INTO guardian_links_new SELECT guardian, child FROM guardian_links;
+                    DROP TABLE guardian_links;
+                    ALTER TABLE guardian_links_new RENAME TO guardian_links;
+                    CREATE INDEX guardian_links_child ON guardian_links (child)');
+                    if ($db->query('PRAGMA foreign_key_check(guardian_links)')->fetch()
+                        || $db->query('PRAGMA foreign_key_check(guardian_rewards)')->fetch()) {
+                        throw new RuntimeException('Invalid guardian links after schema migration.');
+                    }
+                    $db->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
+                });
+            } finally {
+                $db->exec('PRAGMA foreign_keys = ' . $foreignKeys);
+            }
         }
     }
 
@@ -429,7 +452,8 @@ final class LearningStore
         return $this->transaction(function () use ($child, $code): bool {
             $key = hash('sha256', strtolower(trim($code)));
             $guardian = $this->query('SELECT guardian FROM guardian_invites WHERE code_hash = ? AND expires >= ?', [$key, time()])->fetchColumn();
-            if (!$guardian || !$this->query('INSERT INTO guardian_links VALUES (?, ?) ON CONFLICT DO NOTHING', [$guardian, $child])->rowCount()) {
+            if (!$guardian || $this->guardianCount($child) >= self::MAX_GUARDIANS
+                || !$this->query('INSERT INTO guardian_links VALUES (?, ?) ON CONFLICT DO NOTHING', [$guardian, $child])->rowCount()) {
                 return false;
             }
             $this->query('DELETE FROM guardian_invites WHERE code_hash = ?', [$key]);
@@ -443,9 +467,9 @@ final class LearningStore
             WHERE g.guardian = ? ORDER BY p.handle', [$guardian])->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
-    public function linked(int $player): bool
+    public function guardianCount(int $player): int
     {
-        return (bool) $this->query('SELECT 1 FROM guardian_links WHERE child = ?', [$player])->fetchColumn();
+        return (int) $this->query('SELECT COUNT(*) FROM guardian_links WHERE child = ?', [$player])->fetchColumn();
     }
 
     public function childRewards(int $player): array

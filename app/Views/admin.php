@@ -1,6 +1,21 @@
 <section class="panel learning-panel">
     <a class="back" href="/rodic">Rodičovská sekce</a>
     <h1>Správa aplikace</h1>
+    <h2>Pozvánka pro rodiče</h2>
+    <p>Kód slouží k aktivaci rodičovského účtu. Platí 24 hodin a lze ho použít jednou.</p>
+    <form method="post" action="/sprava">
+        <?php csrf() ?>
+        <button class="btn primary" name="action" value="guardian-activation">Vytvořit pozvánku pro rodiče</button>
+    </form>
+    <?php if ($activation !== null): ?>
+        <div class="stack" data-guardian-activation>
+            <label for="guardian-activation-code">Aktivační kód</label>
+            <input id="guardian-activation-code" value="<?= e($activation) ?>" readonly spellcheck="false">
+            <button type="button" data-copy-activation hidden>Zkopírovat kód</button>
+            <p role="status" data-copy-status>Kód se zobrazuje jen teď. Předejte ho rodiči pro aktivaci na /rodic.</p>
+        </div>
+        <script src="/guardian-activation.js" defer></script>
+    <?php endif ?>
     <h2>Ročníky hráče</h2>
     <form class="stack" method="get">
         <label>Přezdívka hráče <input name="hledat" value="<?= e($search) ?>" maxlength="20" required></label>

@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS guardian_invites (
 );
 CREATE TABLE IF NOT EXISTS guardian_links (
     guardian INTEGER NOT NULL REFERENCES guardians(id),
-    child INTEGER NOT NULL UNIQUE REFERENCES players(id),
+    child INTEGER NOT NULL REFERENCES players(id),
     PRIMARY KEY (guardian, child)
 );
 CREATE TABLE IF NOT EXISTS guardian_rewards (

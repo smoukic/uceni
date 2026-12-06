@@ -26,15 +26,18 @@
     </ul>
 </section>
 <section class="panel learning-panel">
-    <h2>Odměny od rodiče</h2>
-    <?php if (!$linked): ?>
-        <p>Pokud ti rodič dal kód pro propojení, zadej ho sem.</p>
+    <h2>Propojení rodiče</h2>
+    <p>Propojené účty <?= e($guardianCount) ?> z <?= LearningStore::MAX_GUARDIANS ?>.</p>
+    <?php if ($guardianCount < LearningStore::MAX_GUARDIANS): ?>
+        <p>Zadej kód od rodiče. Po propojení uvidí tvůj pokrok.</p>
         <form class="stack" method="post">
             <?php csrf() ?><label>Kód <input name="code" required maxlength="24" autocomplete="off"></label>
             <button class="btn secondary" name="action" value="link">Propojit účty</button>
         </form>
-    <?php elseif (!$rewards): ?>
-        <p>Rodič zatím nepřidal žádnou odměnu.</p>
+    <?php endif ?>
+    <h2>Odměny od rodičů</h2>
+    <?php if (!$rewards): ?>
+        <p>Zatím tu nejsou žádné odměny od rodičů.</p>
     <?php else: ?>
         <ul class="reward-grid">
             <?php foreach ($rewards as $reward): ?>

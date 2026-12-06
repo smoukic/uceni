@@ -16,7 +16,7 @@
         </form>
     </details>
     <?php if ($invite): ?>
-        <p>Jednorázový kód platí 15 minut. Dítě ho zadá po přihlášení na stránce <strong>Odměny</strong>.</p>
+        <p>Jednorázový kód platí 15 minut. Dítě ho zadá v části <strong>Propojení rodiče</strong> na stránce <strong>Odměny</strong>.</p>
         <p><code class="invite-code"><?= e($invite) ?></code></p>
     <?php endif ?>
     <?php if (!$children): ?><p>Zatím není propojený žádný dětský účet.</p><?php endif ?>
@@ -31,6 +31,18 @@
 <?php if ($child): ?>
     <section class="panel learning-panel">
         <h2>Postup hráče <?= e($children[$child]) ?></h2>
+        <h3>Pokrok podle předmětů</h3>
+        <?php if ($progressByCourse): ?>
+            <p>Zvládnutý test má výsledek alespoň 80 %.</p>
+            <ul class="history-list">
+                <?php foreach ($progressByCourse as $courseProgress): ?>
+                    <li><span><?= e($courseProgress['label']) ?></span>
+                        <strong><?= e($courseProgress['passed']) ?> z <?= e($courseProgress['tested']) ?> vyzkoušených testů zvládnuto</strong></li>
+                <?php endforeach ?>
+            </ul>
+        <?php else: ?>
+            <p>Jakmile dítě dokončí první test, objeví se tu jeho výsledek.</p>
+        <?php endif ?>
         <?php require __DIR__ . '/learning-stats.php'; ?>
         <?php require __DIR__ . '/study-activity.php'; ?>
         <details class="separate"><summary>Nastavení ročníku a přístupu k vyšším ročníkům</summary>

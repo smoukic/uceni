@@ -113,6 +113,46 @@ Správu ročníků a nabídky kosmetiky otevře oprávněný rodičovský účet
 ```sh
 php bin/operator-grant.php storage/uceni.sqlite prezdivka-rodice
 ```
+Správce může na `/sprava` vytvořit i pozvánku pro nový rodičovský účet.
+Kód se zobrazí po vytvoření, platí 24 hodin a rodič jej jednou použije
+k aktivaci na `/rodic`. CLI zůstává dostupné pro vytvoření prvního účtu.
+
+### Nasazení změny rodičovských pozvánek
+
+Na `jr-web-prod` připravte schválenou revizi z GitHubu do oddělené pracovní
+složky. Doména už má konfiguraci z `add-domain`; znovu jej nespouštějte.
+V `/var/www/uceni.rulc.eu/release` ověřte, že `storage` je symlink na živé
+úložiště, a zaznamenejte jeho cíl. Změna nemá databázovou migraci.
+
+Zálohujte předchozí verze PHP souborů mimo veřejný kořen. Z připravené revize
+přeneste pouze níže uvedené soubory v tomto pořadí. Každý soubor nejdřív
+uložte vedle cíle pod dočasným názvem a pak jej atomicky přejmenujte.
+
+1. `public/guardian-activation.js`
+2. `app/Learning/LearningWeb.php`
+3. `app/Views/admin.php`
+
+Před přepnutím zkontrolujte syntaxi obou PHP souborů přes `php -l`. Na
+`release/storage` ani na jeho cíl při kopírování nesahejte. Po přepnutí
+ověřte stejný cíl symlinku, přístup správce na `/sprava` přes HTTPS a
+načtení tlačítka. Pro návrat nejdřív obnovte šablonu a pak kontroler.
+
+### Nasazení propojení více rodičů
+
+Dítě může na stránce Odměny propojit až tři rodičovské účty. Každý
+propojený rodič vidí na `/rodic` pokrok podle předmětů a výsledky dítěte.
+Při aktualizaci ze schématu 3 nebo 4 na 5 se zachovají stávající propojení,
+odměny a žádosti.
+
+Pro společné nasazení vezměte z GitHubu jednu schválenou revizi s oběma
+změnami. Připravte kompletní kód v nové složce release a připojte symlink
+`storage` na stejný ověřený cíl jako u běžící verze. Před přepnutím
+pozastavte zápisy aplikace a vytvořte konzistentní SQLite zálohu živé
+databáze mimo veřejný kořen. Pak přepněte release a ověřte rodičovskou
+sekci, počet propojení a `PRAGMA foreign_key_check`. Při návratu přes
+hranici schématu obnovte původní release a databázi z téže zálohy ještě
+před obnovením zápisů. Při pozdějším návratu zohledněte mezitím vzniklá data.
+
 
 Dětské přihlášení lze zapamatovat na 30 dní. Při změně hesla zaniknou
 zapamatované tokeny i ostatní relace daného účtu. Rodičovské relace se na

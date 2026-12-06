@@ -131,6 +131,15 @@ try {
     check($recovery->complete('reset', $token, 'les'), 'Password changed');
     check(!$recovery->complete('reset', $token, 'test-other-password'), 'Reset token is single use');
     check((int) $db->query('SELECT epoch FROM password_epochs WHERE player = 10')->fetchColumn() === 1, 'Sessions revoked');
+    foreach (['parent-two', 'parent-three', 'parent-four'] as $index => $handle) {
+        $other = $learn->registerGuardian($handle, 'test-guardian-password', $learn->guardianActivation());
+        $code = $learn->guardianInvite($other);
+        $allowed = $index < 2;
+        check($learn->linkChild(10, $code) === $allowed, 'At most three distinct parents can pair');
+        check(isset($learn->children($other)[10]) === $allowed, 'Only paired parents can select the learner');
+        check(!$learn->linkChild(10, $code), 'Repeated pairing or fourth parent rejected');
+    }
+    check($learn->guardianCount(10) === 3, 'Three parent links recorded');
     check(password_verify('les', $db->query('SELECT password FROM players WHERE id = 10')->fetchColumn()), 'New password persisted');
     check($learn->summary(10)['xp'] === $before['xp'], 'Password reset preserves XP');
 
@@ -140,3 +149,18 @@ try {
 } finally {
     unlink($database);
 }
+
+    $old = new PDO('sqlite::memory:');
+    $old->exec('PRAGMA foreign_keys = ON; CREATE TABLE players (id INTEGER PRIMARY KEY);');
+    $schema = file_get_contents(__DIR__ . '/../app/Learning/schema.sql');
+    $old->exec(str_replace('child INTEGER NOT NULL REFERENCES players(id),', 'child INTEGER NOT NULL UNIQUE REFERENCES players(id),', $schema));
+    $old->exec("INSERT INTO players VALUES (10);
+        INSERT INTO guardians (id, handle, password) VALUES (1, 'old-parent', 'test-hash');
+        INSERT INTO guardian_links VALUES (1, 10);
+        INSERT INTO guardian_rewards (id, guardian, child, title, cost, active) VALUES (1, 1, 10, 'Test', 1, 1);
+        PRAGMA user_version = 4");
+    $upgraded = new LearningStore($old);
+    check($upgraded->guardianCount(10) === 1 && count($upgraded->guardianRewards(1, 10)) === 1, 'Upgrade preserves existing parent and rewards');
+    $other = $upgraded->registerGuardian('new-parent', 'test-guardian-password', $upgraded->guardianActivation());
+    check($upgraded->linkChild(10, $upgraded->guardianInvite($other)), 'Upgraded database permits a second parent');
+    check((int) $old->query('PRAGMA foreign_keys')->fetchColumn() === 1 && !$old->query('PRAGMA foreign_key_check')->fetch(), 'Upgrade preserves foreign keys');

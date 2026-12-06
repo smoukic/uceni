@@ -322,7 +322,12 @@ final class LearningWeb
             return ['forbidden', []];
         }
         if ($method === 'POST') {
-            if ($this->field('action') === 'grade') {
+            $action = $this->field('action');
+            if ($action === 'guardian-activation') {
+                $_SESSION['admin_guardian_activation'] = $this->store->guardianActivation();
+                $this->redirect('/sprava');
+            }
+            if ($action === 'grade') {
                 $player = (int) $this->field('player');
                 $known = $this->store->learnerExists($player);
                 $saved = $known && $this->accounts->setGrade($player, (int) $this->field('grade'), (int) $this->field('ceiling'));
@@ -349,7 +354,12 @@ final class LearningWeb
         foreach ($learners as $player => $name) {
             $settings[$player] = $this->accounts->grade((int) $player);
         }
-        return ['admin', compact('learners', 'settings', 'search') + ['products' => $this->store->cosmetics()]];
+        $activation = null;
+        if ($method === 'GET') {
+            $activation = $_SESSION['admin_guardian_activation'] ?? null;
+            unset($_SESSION['admin_guardian_activation']);
+        }
+        return ['admin', compact('learners', 'settings', 'search', 'activation') + ['products' => $this->store->cosmetics()]];
     }
 
     private function history(?array $player, string $method): array
@@ -391,7 +401,8 @@ final class LearningWeb
         if ($method === 'POST') {
             $item = $this->field('item');
             $request = $this->field('request');
-            $success = match ($this->field('action')) {
+            $action = $this->field('action');
+            $success = match ($action) {
                 'buy' => $this->store->buy($id, $item),
                 'equip' => $this->store->equip($id, $item, false),
                 'remove' => $this->store->equip($id, $item, true),
@@ -403,13 +414,17 @@ final class LearningWeb
         }
         return ['rewards', [
             'summary' => $this->store->summary($id),
+            if ($action === 'link') {
+                $this->redirect('/odmeny', $success ? 'Rodičovský účet je propojený.'
+                    : 'Propojení se nepovedlo. Zkontroluj kód, počet propojených rodičů a jestli už je účet propojený.');
+            }
             'cosmetics' => $this->store->cosmetics(),
             'owned' => $this->store->owned($id),
             'equipped' => $this->store->equipped($id),
             'rewards' => $this->store->childRewards($id),
             'coins' => $this->store->coinHistory($id),
             'claims' => $this->store->claims($id),
-            'linked' => $this->store->linked($id),
+            'guardianCount' => $this->store->guardianCount($id),
             'statuses' => self::STATUS,
         ]];
     }
@@ -507,7 +522,8 @@ final class LearningWeb
             'activity' => $child ? $this->store->activity($child) : null,
             'summary' => $child ? $this->store->summary($child) : null,
             'history' => $child ? $this->store->earnedHistory($child) : [],
-            'results' => $child ? $this->store->courseHistory($child) : [],
+            'results' => $results,
+            'progressByCourse' => $progressByCourse,
             'attempts' => $child ? $this->store->recentAttempts($child) : [],
             'rewards' => $child ? $this->store->guardianRewards($guardian, $child) : [],
             'claims' => $child ? $this->store->claims($child, $guardian) : [],
@@ -543,3 +559,14 @@ final class LearningWeb
         return $labels;
     }
 }
+        $results = $child ? $this->store->courseHistory($child) : [];
+        $progressByCourse = [];
+        foreach ($results as $result) {
+            [$subject, $grade] = array_pad(explode('/', $result['course'], 2), 2, '');
+            $title = $this->curriculum->catalog[$subject]['title'] ?? $subject;
+            $course = $result['course'];
+            $progressByCourse[$course] ??= ['label' => $title . ($grade !== '' ? " · $grade. ročník" : ''), 'tested' => 0, 'passed' => 0];
+            $progressByCourse[$course]['tested']++;
+            $progressByCourse[$course]['passed'] += (int) ($result['score'] >= self::PASS);
+        }
+        ksort($progressByCourse, SORT_NATURAL);
