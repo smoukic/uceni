@@ -98,6 +98,11 @@ try {
     check($learn->summary(10)['xp'] === $before['xp'] && $learn->summary(10)['balance'] === $before['balance'], 'Remastery preserves XP and coin balance');
     check(!$learn->resetMission(10, $course, 'start', $reset['key']), 'Old quote cannot restart a remastered chapter');
     check(count($learn->recentAttempts(10)) === 4, 'Attempt history survives reset');
+    $revision = $learn->courseRevision(10, $course['id']);
+    check($learn->skipMission(10, $course, 'routine') && isset($learn->skippedMissions(10, $course['id'])['routine']), 'Skipped mission is stored');
+    check(!isset($learn->results(10, $course['id'])['mission:routine']) && $learn->summary(10)['xp'] === $before['xp'], 'Skip creates no test result or XP');
+    check($learn->resetMission(10, $course, 'routine', null) && !$learn->skippedMissions(10, $course['id']), 'Parent reset removes a skip');
+    check($learn->recordResult(10, $course, 'mission:routine', 100, 'stale', $revision) === null, 'Stale student session cannot write its result after reset');
     check($learn->resetCzech(10, 0, false, '100') && $store->progress(10) === [], 'Word mission progress resets');
     check($store->challengeXp(10, false) === 100 && $learn->summary(10)['xp'] === $before['xp'], 'Word mission XP stays on the map and in the total');
     $learn->awardCzech(10, 0, 100, false);

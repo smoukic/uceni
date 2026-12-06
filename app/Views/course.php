@@ -2,7 +2,7 @@
 $completed = count(array_filter(array_keys($course['missions']), static fn($key) => ($results['mission:' . $key] ?? 0) >= 80));
 $nextMission = array_key_first($course['missions']);
 foreach ($course['missions'] as $id => $entry) {
-    if ($access[$id] && !$entry['independent'] && ($results['mission:' . $id] ?? 0) < 80) {
+    if ($access[$id] && !$entry['independent'] && !isset($skipped[$id]) && ($results['mission:' . $id] ?? 0) < 80) {
         $nextMission = $id;
         break;
     }
@@ -46,7 +46,16 @@ foreach ($course['missions'] as $id => $entry) {
             ?>
             <li <?= $firstInTopic ? 'id="' . e('okruh-' . $topic) . '"' : '' ?> class="mission-row <?= !$access[$key] ? 'locked' : ($done ? 'done' : 'active') ?>">
                 <span class="mission-icon" aria-hidden="true"><?= e($mission['icon']) ?></span>
-                <div class="mission-name"><h3><?= e($mission['title']) ?></h3><small><?= $mission['independent'] && !$done ? 'Volné procvičování · ' : '' ?><?= $done ? 'Zvládnuto · ' . e($results['mission:' . $key]) . ' %' : $course['topics'][$mission['topic']][0] . ' · ' . count($mission['lessons']) . ' lekce' ?></small></div>
+                <div class="mission-name">
+                    <h3><?= e($mission['title']) ?></h3>
+                    <small><?php if ($done): ?>
+                        Zvládnuto · <?= e($results['mission:' . $key]) ?> %
+                    <?php elseif (isset($skipped[$key])): ?>
+                        Přeskočeno rodičem
+                    <?php else: ?>
+                        <?= $mission['independent'] ? 'Volné procvičování · ' : '' ?><?= e($course['topics'][$mission['topic']][0]) ?> · <?= count($mission['lessons']) ?> lekce
+                    <?php endif ?></small>
+                </div>
                 <?php if ($access[$key]): ?>
                     <a class="btn <?= $done ? 'secondary' : 'primary' ?>" href="<?= e($course['url'] . '/' . $key) ?>"><?= $done ? 'Zopakovat' : 'Otevřít misi' ?></a>
                 <?php else: ?>

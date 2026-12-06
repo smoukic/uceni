@@ -97,16 +97,17 @@ final class LearningWeb
         }
 
         $results = $playerId ? $this->store->results($playerId, $id) : [];
+        $skipped = $playerId ? $this->store->skippedMissions($playerId, $id) : [];
         $due = $playerId ? array_values(array_intersect($this->store->due($playerId, $id), array_keys($course['items']))) : [];
         $access = [];
         $allPassed = true;
         foreach ($course['missions'] as $key => $mission) {
             $access[$key] = $mission['independent'] || $allPassed;
-            $allPassed = $allPassed && ($mission['independent'] || ($results['mission:' . $key] ?? 0) >= self::PASS);
+            $allPassed = $allPassed && ($mission['independent'] || isset($skipped[$key]) || ($results['mission:' . $key] ?? 0) >= self::PASS);
         }
 
         if ($path === '') {
-            return $method === 'POST' ? $this->missing() : ['course', compact('course', 'results', 'due', 'access', 'allPassed')];
+            return $method === 'POST' ? $this->missing() : ['course', compact('course', 'results', 'due', 'access', 'allPassed', 'skipped')];
         }
 
         if ($path === 'opakovani' || $path === 'zaverecny-test') {
@@ -241,6 +242,7 @@ final class LearningWeb
             'position' => 0, 'correct' => 0, 'total' => count($items), 'missed' => [], 'feedback' => null,
             'answered' => 0, 'firstAnswers' => 0, 'seconds' => 0, 'shownAt' => time(),
             'finished' => false, 'token' => bin2hex(random_bytes(16)), 'attempt' => bin2hex(random_bytes(16)),
+            'revision' => $this->store->courseRevision($player, $course['id']),
         ];
         $this->redirect($course['url'] . '/cviceni');
     }
@@ -252,6 +254,9 @@ final class LearningWeb
         $run = $_SESSION['curriculum'][$id] ?? null;
         if (!$run || $run['player'] !== $player) {
             $this->redirect($course['url']);
+        }
+        if (!$run['finished'] && ($run['revision'] ?? 0) !== $this->store->courseRevision($player, $id)) {
+            $this->invalidateExercise($id, $run['back']);
         }
         $itemId = $run['items'][$run['position']] ?? null;
         $item = $course['items'][$itemId] ?? null;
@@ -313,10 +318,13 @@ final class LearningWeb
                 if ($run['position'] >= count($run['items'])) {
                     $run['finished'] = true;
                     $run['score'] = (int) floor($run['correct'] * 100 / $run['total']);
-                    $this->saveStudy($player, $course, $run, true);
                     if (!$practice && !$review) {
-                        $run['xp'] = $this->store->recordResult($player, $course, $run['task'], $run['score'], $run['attempt']);
+                        $run['xp'] = $this->store->recordResult($player, $course, $run['task'], $run['score'], $run['attempt'], $run['revision'] ?? 0);
+                        if ($run['xp'] === null) {
+                            $this->invalidateExercise($id, $run['back']);
+                        }
                     }
+                    $this->saveStudy($player, $course, $run, true);
                 }
             } else {
                 $this->redirect($path);
@@ -327,6 +335,12 @@ final class LearningWeb
         }
         $passed = ($run['score'] ?? 0) >= self::PASS;
         return ['exercise', compact('course', 'run', 'item', 'itemId', 'path', 'passed')];
+    }
+
+    private function invalidateExercise(string $course, string $back): never
+    {
+        unset($_SESSION['curriculum'][$course]);
+        $this->redirect($back, 'V tomto předmětu se restartovala kapitola. Otevři cvičení znovu.');
     }
 
     private function saveStudy(int $player, array $course, array $run, bool $completed): void
@@ -590,7 +604,9 @@ final class LearningWeb
             $child = (int) $this->field('child');
             $success = false;
             if (isset($this->store->children($guardian)[$child])) {
-                if ($action === 'grade') {
+                if (in_array($action, ['skip-mission', 'reset-mission'], true)) {
+                    $this->changeChildMission($child, $action);
+                } elseif ($action === 'grade') {
                     $success = $this->accounts->setGrade($child, (int) $this->field('grade'), (int) $this->field('ceiling'));
                 } elseif ($action === 'add-preset') {
                     $success = $this->store->addGuardianRewardPreset($guardian, $child, $this->field('title'));
@@ -625,9 +641,30 @@ final class LearningWeb
             $progressByCourse[$course]['passed'] += (int) ($result['score'] >= self::PASS);
         }
         ksort($progressByCourse, SORT_NATURAL);
+        $gradeSetting = $child ? $this->accounts->grade($child) : null;
+        $courseOptions = $selectedCourse = $missionResults = $skippedMissions = [];
+        if ($gradeSetting) {
+            foreach ($this->curriculum->catalog as $subject => $entry) {
+                foreach ($entry['grades'] as $grade => $definition) {
+                    if ($grade <= $gradeSetting['ceiling']) {
+                        $courseOptions["$subject/$grade"] = $entry['title'] . ' · ' . $definition['title'];
+                    }
+                }
+            }
+            $requestedCourse = $_GET['kurz'] ?? null;
+            if (is_string($requestedCourse) && isset($courseOptions[$requestedCourse])) {
+                $selectedCourse = $this->childCourse($child, $requestedCourse);
+                $missionResults = $this->store->results($child, $requestedCourse);
+                $skippedMissions = $this->store->skippedMissions($child, $requestedCourse);
+            }
+        }
         return ['guardian', compact('children', 'child', 'invite') + [
             'operator' => $this->store->operator((int) $guardian),
-            'gradeSetting' => $child ? $this->accounts->grade($child) : null,
+            'gradeSetting' => $gradeSetting,
+            'courseOptions' => $courseOptions,
+            'selectedCourse' => $selectedCourse,
+            'missionResults' => $missionResults,
+            'skippedMissions' => $skippedMissions,
             'activity' => $child ? $this->store->activity($child) : null,
             'summary' => $child ? $this->store->summary($child) : null,
             'history' => $child ? $this->store->earnedHistory($child) : [],
@@ -641,6 +678,35 @@ final class LearningWeb
             'statuses' => self::STATUS,
             'labels' => $this->resultLabels(),
         ]];
+    }
+
+    private function childCourse(int $child, string $key): ?array
+    {
+        if (!preg_match('~^([a-z0-9-]+)/([1-9])$~D', $key, $parts)
+            || (int) $parts[2] > $this->accounts->grade($child)['ceiling']) {
+            return null;
+        }
+        return $this->curriculum->course($parts[1], $parts[2]);
+    }
+
+    private function changeChildMission(int $child, string $action): never
+    {
+        $course = $this->childCourse($child, $this->field('course'));
+        $mission = $this->field('mission');
+        $back = '/rodic?dite=' . $child;
+        if (!$course || !isset($course['missions'][$mission])) {
+            $this->redirect($back, 'Vyberte dostupnou kapitolu.');
+        }
+        $back .= '&kurz=' . rawurlencode($course['id']) . '#kapitoly';
+        if ($action === 'skip-mission') {
+            $saved = $this->store->skipMission($child, $course, $mission);
+            $this->redirect($back, $saved ? 'Kapitola je přeskočená.' : 'Tuto kapitolu se nepodařilo přeskočit.');
+        }
+        if ($this->field('confirm') !== '1') {
+            $this->redirect($back, 'Nejdřív potvrďte restart kapitoly.');
+        }
+        $this->store->resetMission($child, $course, $mission, null);
+        $this->redirect($back, 'Kapitola je připravená na nový průchod. Žákovi zůstaly získané XP.');
     }
 
     private function resultLabels(): array

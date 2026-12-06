@@ -168,3 +168,11 @@ CREATE TABLE IF NOT EXISTS recovery_tokens (
 CREATE TABLE IF NOT EXISTS recovery_limits (
     bucket TEXT PRIMARY KEY, expires INTEGER NOT NULL, attempts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mission_controls (
+    player INTEGER NOT NULL REFERENCES players(id),
+    course TEXT NOT NULL,
+    mission TEXT NOT NULL,
+    skipped INTEGER NOT NULL DEFAULT 0 CHECK (skipped IN (0, 1)),
+    revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (player, course, mission)
+);

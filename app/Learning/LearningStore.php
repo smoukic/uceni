@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class LearningStore
 {
     private array $config;
-    private const SCHEMA_VERSION = 6;
+    private const SCHEMA_VERSION = 7;
     public const MAX_GUARDIANS = 3;
     public const PHOTO_COST = 50;
     public const PHOTO_VISIT_DAYS = 10;
@@ -157,10 +157,13 @@ final class LearningStore
             [$player, $course])->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
-    public function recordResult(int $player, array $course, string $task, int $score, string $attempt): int
+    public function recordResult(int $player, array $course, string $task, int $score, string $attempt, ?int $revision = null): ?int
     {
-        return $this->transaction(function () use ($player, $course, $task, $score, $attempt): int {
+        return $this->transaction(function () use ($player, $course, $task, $score, $attempt, $revision): ?int {
             $id = $course['id'];
+            if ($revision !== null && $this->courseRevision($player, $id) !== $revision) {
+                return null;
+            }
             $day = $this->today()->format('Y-m-d');
             $added = $this->query('INSERT INTO course_attempts VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
                 [$attempt, $player, $id, $task, $score, $day]);
@@ -708,6 +711,31 @@ final class LearningStore
         return compact('recent', 'days', 'totals');
     }
 
+    public function skippedMissions(int $player, string $course): array
+    {
+        return $this->query('SELECT mission, skipped FROM mission_controls WHERE player = ? AND course = ? AND skipped = 1',
+            [$player, $course])->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    public function courseRevision(int $player, string $course): int
+    {
+        return (int) $this->query('SELECT COALESCE(SUM(revision), 0) FROM mission_controls WHERE player = ? AND course = ?',
+            [$player, $course])->fetchColumn();
+    }
+
+    public function skipMission(int $player, array $course, string $mission): bool
+    {
+        return $this->transaction(function () use ($player, $course, $mission): bool {
+            $id = $course['id'];
+            if ($course['missions'][$mission]['independent'] || ($this->results($player, $id)['mission:' . $mission] ?? 0) >= 80) {
+                return false;
+            }
+            return $this->query('INSERT INTO mission_controls (player, course, mission, skipped) VALUES (?, ?, ?, 1)
+                ON CONFLICT(player, course, mission) DO UPDATE SET skipped = 1 WHERE skipped = 0',
+                [$player, $id, $mission])->rowCount() > 0;
+        });
+    }
+
     public function missionResetPreview(int $player, array $course, string $mission): ?array
     {
         $id = $course['id'];
@@ -717,29 +745,34 @@ final class LearningStore
         foreach (array_keys($entry['lessons']) as $lesson) {
             $tasks[] = 'lesson:' . $lesson;
         }
-        if (!array_intersect($tasks, array_keys($results))) {
+        $skipped = isset($this->skippedMissions($player, $id)[$mission]);
+        if (!$skipped && !array_intersect($tasks, array_keys($results))) {
             return null;
         }
-        $exam = !$entry['independent'] && ($results['mission:' . $mission] ?? 0) >= 80 && isset($results['exam']);
+        $exam = !$entry['independent'] && ($skipped || ($results['mission:' . $mission] ?? 0) >= 80) && isset($results['exam']);
         if ($exam) {
             $tasks[] = 'exam';
         }
         $revision = $this->query('SELECT COALESCE(MAX(rowid), 0) FROM course_attempts WHERE player = ? AND course = ?',
             [$player, $id])->fetchColumn();
-        $key = hash('sha256', json_encode([$id, $mission, $revision, array_intersect_key($results, array_flip($tasks))], JSON_THROW_ON_ERROR));
+        $key = hash('sha256', json_encode([$id, $mission, $revision, $skipped, $this->courseRevision($player, $id),
+            array_intersect_key($results, array_flip($tasks))], JSON_THROW_ON_ERROR));
         return compact('exam', 'key', 'tasks');
     }
 
-    public function resetMission(int $player, array $course, string $mission, string $expected): bool
+    public function resetMission(int $player, array $course, string $mission, ?string $expected): bool
     {
         return $this->transaction(function () use ($player, $course, $mission, $expected): bool {
             $preview = $this->missionResetPreview($player, $course, $mission);
-            if (!$preview || !hash_equals($preview['key'], $expected)) {
+            if ($expected !== null && (!$preview || !hash_equals($preview['key'], $expected))) {
                 return false;
             }
-            foreach ($preview['tasks'] as $task) {
+            foreach ($preview['tasks'] ?? [] as $task) {
                 $this->query('DELETE FROM course_results WHERE player = ? AND course = ? AND task = ?', [$player, $course['id'], $task]);
             }
+            $this->query('INSERT INTO mission_controls VALUES (?, ?, ?, 0, 1)
+                ON CONFLICT(player, course, mission) DO UPDATE SET skipped = 0, revision = revision + 1',
+                [$player, $course['id'], $mission]);
             return true;
         });
     }

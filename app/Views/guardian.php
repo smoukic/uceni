@@ -93,6 +93,45 @@
             </details>
         <?php endif ?>
     </section>
+    <section class="panel learning-panel" id="kapitoly">
+        <h2>Kapitoly hráče <?= e($children[$child]) ?></h2>
+        <p>Přeskočení umožní pokračovat dál bez výsledku testu. Restart vynuluje postup v kapitole a žák ji projde znovu. Získané XP mu zůstanou.</p>
+        <form class="stack" method="get" action="/rodic#kapitoly">
+            <input type="hidden" name="dite" value="<?= e($child) ?>">
+            <label>Předmět a ročník
+                <select name="kurz" required>
+                    <option value="">Vyberte předmět a ročník</option>
+                    <?php foreach ($courseOptions as $id => $label): ?>
+                        <option value="<?= e($id) ?>" <?= ($selectedCourse['id'] ?? '') === $id ? 'selected' : '' ?>><?= e($label) ?></option>
+                    <?php endforeach ?>
+                </select>
+            </label>
+            <button class="btn secondary">Zobrazit kapitoly</button>
+        </form>
+        <?php foreach ($selectedCourse['missions'] ?? [] as $id => $entry): ?>
+            <?php $passedMission = ($missionResults['mission:' . $id] ?? 0) >= 80; ?>
+            <details class="reward-editor">
+                <summary><?= e($entry['title']) ?><?= $passedMission ? ' · zvládnuto' : (isset($skippedMissions[$id]) ? ' · přeskočeno' : '') ?></summary>
+                <?php if (!$entry['independent'] && !$passedMission && !isset($skippedMissions[$id])): ?>
+                    <form method="post" action="/rodic" class="separate">
+                        <?php csrf() ?>
+                        <input type="hidden" name="child" value="<?= e($child) ?>">
+                        <input type="hidden" name="course" value="<?= e($selectedCourse['id']) ?>">
+                        <input type="hidden" name="mission" value="<?= e($id) ?>">
+                        <button class="btn secondary" name="action" value="skip-mission">Přeskočit kapitolu</button>
+                    </form>
+                <?php endif ?>
+                <form method="post" action="/rodic" class="stack separate">
+                    <?php csrf() ?>
+                    <input type="hidden" name="child" value="<?= e($child) ?>">
+                    <input type="hidden" name="course" value="<?= e($selectedCourse['id']) ?>">
+                    <input type="hidden" name="mission" value="<?= e($id) ?>">
+                    <label class="inline-check"><input type="checkbox" name="confirm" value="1" required> Potvrzuji, že má žák projít kapitolu znovu.</label>
+                    <button class="btn secondary" name="action" value="reset-mission">Restartovat kapitolu</button>
+                </form>
+            </details>
+        <?php endforeach ?>
+    </section>
     <section class="panel learning-panel">
         <h2>Vlastní odměny</h2>
         <?php $unusedPresets = array_diff_key($rewardPresets, array_column($rewards, 'cost', 'title')); ?>
