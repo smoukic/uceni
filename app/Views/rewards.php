@@ -8,7 +8,12 @@
 <section class="panel learning-panel narrow">
     <h2>Vlastní profilová fotka</h2>
     <?php if ($photoStatus === null): ?>
-        <p>Odemkni vlastní fotku za <strong><?= LearningStore::PHOTO_COST ?> mincí</strong>. Mince se odečtou až po uložení. Další výměny jsou zdarma.</p>
+        <p>Odemkni vlastní fotku za <strong><?= LearningStore::PHOTO_COST ?> mincí</strong> nebo zdarma po <strong><?= LearningStore::PHOTO_VISIT_DAYS ?> dnech návštěv v řadě</strong>. Další výměny jsou zdarma.</p>
+        <?php if ($photoVisitStreak >= LearningStore::PHOTO_VISIT_DAYS): ?>
+            <p>Máš splněnou sérii návštěv. První fotku můžeš uložit zdarma.</p>
+        <?php else: ?>
+            <p>Nejdelší série návštěv: <?= e($photoVisitStreak) ?> z <?= LearningStore::PHOTO_VISIT_DAYS ?> dnů. Při placeném odemčení se mince odečtou až po uložení fotky.</p>
+        <?php endif ?>
     <?php else: ?>
         <p>Vlastní fotku máš odemčenou. Můžeš ji kdykoli zdarma změnit.</p>
     <?php endif ?>
@@ -23,7 +28,7 @@
             <button class="btn secondary" name="action" value="delete-photo">Odstranit fotku</button>
         </form>
     <?php endif ?>
-    <?php if ($photoStatus !== null || $summary['balance'] >= LearningStore::PHOTO_COST): ?>
+    <?php if ($photoStatus !== null || $photoVisitStreak >= LearningStore::PHOTO_VISIT_DAYS || $summary['balance'] >= LearningStore::PHOTO_COST): ?>
         <form method="post" enctype="multipart/form-data" class="stack" id="profile-photo-form">
             <?php csrf() ?><input type="hidden" name="action" value="photo">
             <label>Vybrat fotku <input type="file" name="photo" accept="image/*" required></label>

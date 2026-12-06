@@ -84,10 +84,10 @@ final class Web
             require __DIR__ . '/../Views/layout.php';
             return;
         }
-        $newPage = $this->learning->page((string) $path, $method, $player);
         if ($player && $method === 'GET') {
             $this->store->learning->visit((int) $player['id']);
         }
+        $newPage = $this->learning->page((string) $path, $method, $player);
         if ($newPage === null && $player && $this->store->accounts->grade((int) $player['id'])['ceiling'] < 3 &&
             ($path === '/' || str_starts_with((string) $path, '/mise') || str_starts_with((string) $path, '/hra'))) {
             header('Location: /predmety', true, 303);

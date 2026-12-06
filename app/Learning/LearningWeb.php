@@ -443,6 +443,7 @@ final class LearningWeb
             'owned' => $this->store->owned($id),
             'equipped' => $this->store->equipped($id),
             'photoStatus' => $this->store->photoStatus($id),
+            'photoVisitStreak' => $this->store->photoVisitStreak($id),
             'rewards' => $this->store->childRewards($id),
             'coins' => $this->store->coinHistory($id),
             'claims' => $this->store->claims($id),

@@ -6,7 +6,8 @@ final class LearningStore
     private array $config;
     private const SCHEMA_VERSION = 6;
     public const MAX_GUARDIANS = 3;
-    public const PHOTO_COST = 120;
+    public const PHOTO_COST = 50;
+    public const PHOTO_VISIT_DAYS = 10;
     public const PHOTO_ITEM = 'own-profile-photo';
 
     public function __construct(private PDO $db)
@@ -394,12 +395,24 @@ final class LearningStore
         return $this->query('SELECT image FROM profile_photos WHERE player = ?', [$player])->fetchColumn() ?: null;
     }
 
+    public function photoVisitStreak(int $player): int
+    {
+        return (int) $this->query("SELECT COALESCE(MAX(length), 0) FROM (
+            SELECT COUNT(*) AS length FROM (
+                SELECT julianday(day) - ROW_NUMBER() OVER (ORDER BY day) AS streak
+                FROM achievement_events
+                WHERE player = ? AND source = 'visit:' || day AND day <= ?
+            ) GROUP BY streak
+        )", [$player, $this->today()->format('Y-m-d')])->fetchColumn();
+    }
+
     public function saveProfilePhoto(int $player, string $image): bool
     {
         return $this->transaction(function () use ($player, $image): bool {
             if ($this->photoStatus($player) === null) {
                 $this->initialize($player);
-                if (!$this->postCoins($player, 'cosmetic:' . self::PHOTO_ITEM, 'Vlastní profilová fotka', -self::PHOTO_COST)) {
+                if ($this->photoVisitStreak($player) < self::PHOTO_VISIT_DAYS
+                    && !$this->postCoins($player, 'cosmetic:' . self::PHOTO_ITEM, 'Vlastní profilová fotka', -self::PHOTO_COST)) {
                     return false;
                 }
                 $this->query('INSERT INTO cosmetics VALUES (?, ?)', [$player, self::PHOTO_ITEM]);

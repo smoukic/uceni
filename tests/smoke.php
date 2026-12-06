@@ -111,11 +111,26 @@ try {
     $photoBalance = $photos->summary($photoPlayer)['balance'];
     check(!$photos->buy($photoPlayer, LearningStore::PHOTO_ITEM), 'Photo unlock requires an upload');
     check($photos->saveProfilePhoto($photoPlayer, 'first-image') && $photos->profilePhoto($photoPlayer) === 'first-image', 'First upload stores and unlocks photo');
-    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 120, 'Photo costs 120 coins');
+    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 50, 'Photo costs 50 coins');
     check($photos->deleteProfilePhoto($photoPlayer) && $photos->profilePhoto($photoPlayer) === null, 'Deleting photo clears image');
     check(!isset($photos->equipped($photoPlayer)['avatar']), 'Deleting photo clears its avatar slot');
     check($photos->saveProfilePhoto($photoPlayer, 'new-image') && $photos->equipped($photoPlayer)['avatar'] === LearningStore::PHOTO_ITEM, 'Replacement equips photo even after deletion');
-    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 120, 'Replacement is free');
+    check($photos->summary($photoPlayer)['balance'] === $photoBalance - 50, 'Replacement is free');
+
+    $visitPlayer = 11;
+    $db->exec("INSERT INTO players VALUES (11, 'photo-visit-test', 'test-hash', '', NULL)");
+    $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Prague'));
+    $event = $db->prepare('INSERT INTO achievement_events (player, source, xp, day) VALUES (?, ?, 5, ?)');
+    for ($daysAgo = 2; $daysAgo <= 13; $daysAgo++) {
+        $day = $today->modify("-$daysAgo days")->format('Y-m-d');
+        $event->execute([$visitPlayer, ($daysAgo === 5 ? 'quiz:' : 'visit:') . $day, $day]);
+    }
+    check($learn->photoVisitStreak($visitPlayer) === 8 && !$learn->saveProfilePhoto($visitPlayer, 'image'), 'A gap and quiz activity do not count as consecutive visits');
+    $day = $today->modify('-5 days')->format('Y-m-d');
+    $event->execute([$visitPlayer, 'visit:' . $day, $day]);
+    $balance = $learn->summary($visitPlayer)['balance'];
+    check($learn->photoVisitStreak($visitPlayer) === 12 && $learn->saveProfilePhoto($visitPlayer, 'image'), 'Historical consecutive visits unlock the photo');
+    check($learn->summary($visitPlayer)['balance'] === $balance, 'Visit unlock spends no coins');
 
     check(Accounts::validPassword('les') && !Accounts::validPassword(''), 'Short nonempty passwords are allowed');
     $activation = $learn->guardianActivation();
